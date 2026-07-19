@@ -1,0 +1,233 @@
+:root {
+  color: #1c2430;
+  background: #f4f7f3;
+  font-family:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+}
+
+button {
+  font: inherit;
+}
+
+.app-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-header {
+  min-height: 82px;
+  padding: 16px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  color: #f8fbff;
+  background: #20332c;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.app-header h1 {
+  margin: 2px 0 0;
+  font-size: 24px;
+  line-height: 1.15;
+  font-weight: 720;
+  letter-spacing: 0;
+}
+
+.eyebrow,
+.header-note,
+.level-label {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  text-transform: uppercase;
+  letter-spacing: 0;
+  font-weight: 700;
+}
+
+.header-note {
+  color: #bfd9ce;
+  text-align: right;
+}
+
+.app-layout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+}
+
+.workspace {
+  min-width: 0;
+  min-height: calc(100vh - 82px);
+  display: flex;
+  flex-direction: column;
+}
+
+.breadcrumb {
+  min-height: 48px;
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid #d8e1dc;
+  background: #ffffff;
+  color: #43524b;
+  font-size: 14px;
+}
+
+.breadcrumb-item {
+  white-space: nowrap;
+}
+
+.breadcrumb-item.active {
+  font-weight: 700;
+  color: #1f332b;
+}
+
+.breadcrumb-separator {
+  color: #7b8a83;
+}
+
+.country-overview {
+  flex: 1;
+  min-height: 0;
+}
+
+.map-container {
+  width: 100%;
+  height: 100%;
+  min-height: 520px;
+}
+
+.information-panel {
+  padding: 22px;
+  border-left: 1px solid #d8e1dc;
+  background: #fbfcfa;
+  overflow: auto;
+}
+
+.information-panel h2 {
+  margin: 0 0 14px;
+  font-size: 18px;
+  line-height: 1.25;
+  letter-spacing: 0;
+}
+
+.information-panel p {
+  margin: 0 0 16px;
+  color: #4e5d56;
+  line-height: 1.55;
+}
+
+.country-list {
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+
+.country-list li {
+  min-height: 46px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid #d8e1dc;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.country-list strong {
+  color: #237457;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.placeholder-view {
+  flex: 1;
+  min-height: 520px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0.78)),
+    url("https://tile.openstreetmap.org/5/17/10.png");
+  background-size: 256px 256px;
+}
+
+.back-button {
+  width: fit-content;
+  min-height: 38px;
+  padding: 0 14px;
+  color: #f8fbff;
+  background: #1f6f55;
+  border: 1px solid #185c46;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.back-button:hover {
+  background: #185c46;
+}
+
+.placeholder-content {
+  max-width: 680px;
+  margin: auto;
+  padding: 0;
+}
+
+.placeholder-content h2 {
+  margin: 6px 0 12px;
+  font-size: 34px;
+  line-height: 1.12;
+  letter-spacing: 0;
+}
+
+.placeholder-content p:last-child {
+  margin: 0;
+  max-width: 620px;
+  color: #46564e;
+  font-size: 17px;
+  line-height: 1.6;
+}
+
+@media (max-width: 860px) {
+  .app-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .header-note {
+    text-align: left;
+  }
+
+  .app-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .workspace {
+    min-height: 62vh;
+  }
+
+  .information-panel {
+    border-left: 0;
+    border-top: 1px solid #d8e1dc;
+  }
+}

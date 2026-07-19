@@ -1,0 +1,68 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "DE",
+        "name": "Germany",
+        "hasHighResolutionDEM": true,
+        "symbolRole": "binary_dem_availability"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [8.25, 50.15],
+            [10.25, 50.15],
+            [10.25, 52.15],
+            [8.25, 52.15],
+            [8.25, 50.15]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "NL",
+        "name": "Netherlands",
+        "hasHighResolutionDEM": true,
+        "symbolRole": "binary_dem_availability"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [4.0, 51.7],
+            [6.0, 51.7],
+            [6.0, 53.7],
+            [4.0, 53.7],
+            [4.0, 51.7]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "ES",
+        "name": "Spain",
+        "hasHighResolutionDEM": true,
+        "symbolRole": "binary_dem_availability"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [-4.8, 39.4],
+            [-2.8, 39.4],
+            [-2.8, 41.4],
+            [-4.8, 41.4],
+            [-4.8, 39.4]
+          ]
+        ]
+      }
+    }
+  ]
+}
