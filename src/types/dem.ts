@@ -32,6 +32,7 @@ export interface StateCubeMetadata {
   sourceName: string;
   center: [number, number];
   campaignIds: string[];
+  layerCount: number;
 }
 
 export type TemporalSignature = "110" | "111";

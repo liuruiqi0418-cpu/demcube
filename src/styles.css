@@ -121,6 +121,20 @@ button {
   min-height: 0;
 }
 
+.cesium-map-container,
+.cesium-map-container .cesium-viewer,
+.cesium-map-container .cesium-viewer-cesiumWidgetContainer,
+.cesium-map-container .cesium-widget,
+.cesium-map-container canvas {
+  width: 100%;
+  height: 100%;
+}
+
+.cesium-map-container .cesium-viewer-bottom {
+  right: 8px;
+  bottom: 4px;
+}
+
 .map-control-overlay {
   position: absolute;
   z-index: 1;

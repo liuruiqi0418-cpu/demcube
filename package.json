@@ -9,9 +9,11 @@
     "lint": "eslint ."
   },
   "dependencies": {
+    "cesium": "^1.143.0",
     "maplibre-gl": "^5.13.0",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "vite-plugin-cesium": "^1.2.23"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",

@@ -8,6 +8,7 @@ export const stateCubeMetadata: StateCubeMetadata[] = [
     sourceName: "Baden-W_rttemberg",
     center: [9.05, 48.62],
     campaignIds: ["ALS1", "ALS2", "ALS3"],
+    layerCount: 3,
   },
   {
     stateId: "DE-BY",
@@ -15,6 +16,7 @@ export const stateCubeMetadata: StateCubeMetadata[] = [
     sourceName: "Bayern",
     center: [11.35, 48.82],
     campaignIds: ["ALS1", "ALS2"],
+    layerCount: 2,
   },
   {
     stateId: "DE-BE",
@@ -22,6 +24,7 @@ export const stateCubeMetadata: StateCubeMetadata[] = [
     sourceName: "Berlin",
     center: [13.405, 52.52],
     campaignIds: ["ALS1"],
+    layerCount: 1,
   },
 ];
 

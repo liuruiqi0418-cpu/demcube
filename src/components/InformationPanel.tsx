@@ -13,6 +13,7 @@ import type {
 
 interface InformationPanelProps {
   level: HierarchyLevel;
+  mapEngine: "cesium" | "maplibre";
   hoveredState: FederalStateHover | null;
   hoveredSubRegionId: string | null;
   selectedSubRegionId: string | null;
@@ -21,6 +22,7 @@ interface InformationPanelProps {
 
 export default function InformationPanel({
   level,
+  mapEngine,
   hoveredState,
   hoveredSubRegionId,
   selectedSubRegionId,
@@ -75,6 +77,17 @@ export default function InformationPanel({
                 </li>
               ))}
             </ul>
+          </>
+        ) : level === "bw-subregions" && mapEngine === "cesium" ? (
+          <>
+            <h2>Baden-Wuerttemberg -- Sub-region Level</h2>
+            <p className="level-label">Cesium migration placeholder</p>
+            <p>
+              The Cesium state milestone stops at the selected
+              Baden-Wuerttemberg boundary. Mock sub-regions and the layered
+              relationship graph remain in the MapLibre prototype and will be
+              migrated in a later milestone.
+            </p>
           </>
         ) : (
           <div className="sidebar-mode subregion-sidebar">
