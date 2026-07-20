@@ -1,0 +1,36 @@
+{
+  "layeredStateGraph": {
+    "layers": [
+      {
+        "signature": "111",
+        "label": "ALS1 + ALS2 + ALS3",
+        "subRegionIds": ["BW-SR-01", "BW-SR-02", "BW-SR-05"]
+      },
+      {
+        "signature": "110",
+        "label": "ALS1 + ALS2",
+        "subRegionIds": ["BW-SR-03", "BW-SR-04", "BW-SR-06"]
+      }
+    ]
+  },
+  "spatialRelationships": [
+    { "sourceSubRegionId": "BW-SR-01", "targetSubRegionId": "BW-SR-02", "type": "spatial_adjacent" },
+    { "sourceSubRegionId": "BW-SR-01", "targetSubRegionId": "BW-SR-04", "type": "spatial_adjacent" },
+    { "sourceSubRegionId": "BW-SR-02", "targetSubRegionId": "BW-SR-03", "type": "spatial_adjacent" },
+    { "sourceSubRegionId": "BW-SR-02", "targetSubRegionId": "BW-SR-05", "type": "spatial_adjacent" },
+    { "sourceSubRegionId": "BW-SR-03", "targetSubRegionId": "BW-SR-06", "type": "spatial_adjacent" },
+    { "sourceSubRegionId": "BW-SR-04", "targetSubRegionId": "BW-SR-05", "type": "spatial_adjacent" },
+    { "sourceSubRegionId": "BW-SR-05", "targetSubRegionId": "BW-SR-06", "type": "spatial_adjacent" }
+  ],
+  "sameLayerAdjacency": [
+    { "sourceSubRegionId": "BW-SR-01", "targetSubRegionId": "BW-SR-02", "type": "spatial_adjacent" },
+    { "sourceSubRegionId": "BW-SR-02", "targetSubRegionId": "BW-SR-05", "type": "spatial_adjacent" },
+    { "sourceSubRegionId": "BW-SR-03", "targetSubRegionId": "BW-SR-06", "type": "spatial_adjacent" }
+  ],
+  "crossLayerAdjacency": [
+    { "sourceSubRegionId": "BW-SR-01", "targetSubRegionId": "BW-SR-04", "type": "state_boundary_adjacent" },
+    { "sourceSubRegionId": "BW-SR-02", "targetSubRegionId": "BW-SR-03", "type": "state_boundary_adjacent" },
+    { "sourceSubRegionId": "BW-SR-04", "targetSubRegionId": "BW-SR-05", "type": "state_boundary_adjacent" },
+    { "sourceSubRegionId": "BW-SR-05", "targetSubRegionId": "BW-SR-06", "type": "state_boundary_adjacent" }
+  ]
+}

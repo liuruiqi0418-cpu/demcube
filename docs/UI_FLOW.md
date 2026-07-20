@@ -23,11 +23,18 @@ time, partial coverage, or actual DEM values.
 Display:
 
 - German federal-state boundaries
-- separate ALS layers above selected example states
-- Baden-Wuerttemberg with three layers
-- Bayern with two layers
-- Berlin with one layer
+- flat state polygons for boundaries, hover, labels, click interaction,
+  and camera fitting
+- one small independent symbolic square cube above Baden-Wuerttemberg,
+  divided into three contiguous campaign layers
+- one small independent symbolic square cube above Bayern, divided into
+  two contiguous campaign layers
+- one small independent symbolic square cube above Berlin, with one
+  campaign layer
 - back button to return to Europe
+
+The state polygons remain flat. ALS cube footprints do not follow
+administrative boundaries.
 
 Action:
 
@@ -37,15 +44,18 @@ Selecting Baden-Wuerttemberg opens its sub-region level.
 
 Display:
 
-- mock sub-region polygons
+- six mock sub-region polygons in a conceptual 2-row by 3-column layout
 - ALS availability signature for each sub-region
-- spatial-graph and temporal-graph switch
+- a compact layered state graph where each sub-region appears once
+- solid graph edges for same-state spatial adjacency
+- dashed graph edges for cross-state spatial adjacency
 - synchronized map and graph selection
 - back button to German states
 
 Action:
 
-Selecting one sub-region opens its detailed cube view.
+Selecting one sub-region highlights the same node in the relationship
+graph. The detailed cube view is not implemented yet.
 
 ## Screen 4: Detailed Sub-Region Cube
 

@@ -25,14 +25,21 @@ These documents are the source of truth for the MVP.
    and displaying its administrative regions.
 4. For Germany, Baden-Wuerttemberg has three mock ALS campaigns, Bayern
    has two mock ALS campaigns, and Berlin has one mock ALS campaign.
-5. A sub-region is a spatially connected area with an identical ALS
+5. German federal-state polygons remain flat administrative boundaries.
+   Do not extrude state polygons into ALS campaign layers.
+6. ALS campaign cubes at state level are independent symbolic square
+   cubes placed above representative state points. Their footprints do
+   not follow administrative boundaries.
+7. State-level campaign layers are vertically contiguous: the height of
+   one layer equals the base of the next layer. Do not add empty gaps.
+8. A sub-region is a spatially connected area with an identical ALS
    availability state.
-6. Disconnected areas with the same ALS state are separate sub-regions.
-7. Spatial adjacency and temporal relationships are separate graph
+9. Disconnected areas with the same ALS state are separate sub-regions.
+10. Spatial adjacency and temporal relationships are separate graph
    relationship types.
-8. Actual DEM cubes, tiles, raster values, and detailed dataset
+11. Actual DEM cubes, tiles, raster values, and detailed dataset
    components are loaded only after a specific sub-region is selected.
-9. Do not model the system as one dense global spatio-temporal cube.
+12. Do not model the system as one dense global spatio-temporal cube.
 
 ## Development Rules
 

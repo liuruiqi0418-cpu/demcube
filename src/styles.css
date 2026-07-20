@@ -16,6 +16,7 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
+  overflow: hidden;
 }
 
 button {
@@ -23,9 +24,10 @@ button {
 }
 
 .app-shell {
-  min-height: 100vh;
+  height: 100vh;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .app-header {
@@ -65,17 +67,20 @@ button {
 }
 
 .app-layout {
-  flex: 1;
+  height: calc(100vh - 82px);
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-columns: minmax(0, 1fr) 420px;
+  overflow: hidden;
 }
 
 .workspace {
   min-width: 0;
-  min-height: calc(100vh - 82px);
+  min-height: 0;
+  height: 100%;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .breadcrumb {
@@ -103,22 +108,45 @@ button {
   color: #7b8a83;
 }
 
-.country-overview {
+.map-stage {
   flex: 1;
   min-height: 0;
+  position: relative;
+  overflow: hidden;
 }
 
 .map-container {
   width: 100%;
   height: 100%;
-  min-height: 520px;
+  min-height: 0;
+}
+
+.map-control-overlay {
+  position: absolute;
+  z-index: 1;
+  left: 18px;
+  top: 18px;
 }
 
 .information-panel {
-  padding: 22px;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   border-left: 1px solid #d8e1dc;
   background: #fbfcfa;
-  overflow: auto;
+  overflow: hidden;
+}
+
+.sidebar-scroll-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 22px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  -webkit-overflow-scrolling: touch;
 }
 
 .information-panel h2 {
@@ -132,6 +160,20 @@ button {
   margin: 0 0 16px;
   color: #4e5d56;
   line-height: 1.55;
+}
+
+.sidebar-mode {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.subregion-sidebar {
+  min-height: 0;
+}
+
+.sidebar-description {
+  flex: 0 0 auto;
 }
 
 .country-list {
@@ -160,16 +202,56 @@ button {
   white-space: nowrap;
 }
 
-.placeholder-view {
-  flex: 1;
-  min-height: 520px;
-  padding: 24px;
+.subregion-list li {
+  padding: 0;
+  flex: 0 0 auto;
+}
+
+.subregion-list {
+  margin-top: 14px;
   display: flex;
   flex-direction: column;
-  background:
-    linear-gradient(rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0.78)),
-    url("https://tile.openstreetmap.org/5/17/10.png");
-  background-size: 256px 256px;
+  padding-right: 4px;
+}
+
+.subregion-list-button {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.subregion-list-button:hover {
+  background: #eef6f2;
+}
+
+.hover-readout {
+  margin: 18px 0;
+  padding: 12px;
+  display: grid;
+  gap: 4px;
+  border: 1px solid #c7d8d0;
+  border-radius: 8px;
+  background: #eef6f2;
+  flex: 0 0 auto;
+}
+
+.hover-readout span,
+.hover-readout small {
+  color: #5a6a62;
+  font-size: 12px;
+}
+
+.hover-readout strong {
+  color: #20332c;
+  font-size: 16px;
 }
 
 .back-button {
@@ -187,25 +269,130 @@ button {
   background: #185c46;
 }
 
-.placeholder-content {
-  max-width: 680px;
-  margin: auto;
-  padding: 0;
+.relationship-graph {
+  flex: 0 0 350px;
+  min-height: 0;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #d8e1dc;
+  overflow: hidden;
 }
 
-.placeholder-content h2 {
-  margin: 6px 0 12px;
-  font-size: 34px;
-  line-height: 1.12;
+.panel-section-heading h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+  line-height: 1.2;
   letter-spacing: 0;
 }
 
-.placeholder-content p:last-child {
-  margin: 0;
-  max-width: 620px;
-  color: #46564e;
-  font-size: 17px;
-  line-height: 1.6;
+.panel-section-heading p {
+  margin: 0 0 12px;
+  color: #5a6a62;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.relationship-graph svg {
+  width: 100%;
+  height: 292px;
+  border: 1px solid #d8e1dc;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.graph-edge {
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.graph-edge.spatial {
+  stroke: #40544b;
+  opacity: 0.82;
+}
+
+.graph-edge.cross-layer {
+  stroke: #7f7288;
+  stroke-dasharray: 7 7;
+  opacity: 0.54;
+}
+
+.graph-layer-band {
+  stroke-width: 1;
+}
+
+.graph-layer-band.signature-111 {
+  fill: #eef8f2;
+  stroke: #d4eadc;
+}
+
+.graph-layer-band.signature-110 {
+  fill: #eef6fb;
+  stroke: #d5e8f3;
+}
+
+.graph-layer-title {
+  fill: #4e5d56;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.graph-layer-divider {
+  stroke: #d8e1dc;
+  stroke-width: 1;
+}
+
+.graph-node-group {
+  cursor: pointer;
+  outline: none;
+}
+
+.graph-node-group:focus .graph-node,
+.graph-node-group:hover .graph-node {
+  stroke: #111f1a;
+  stroke-width: 3;
+}
+
+.graph-node {
+  stroke: #ffffff;
+  stroke-width: 2;
+}
+
+.graph-node.subregion.signature-111 {
+  fill: #2f9e78;
+}
+
+.graph-node.subregion.signature-110 {
+  fill: #5a9fd8;
+}
+
+.graph-node.subregion.selected {
+  stroke: #111f1a;
+  stroke-width: 3.5;
+}
+
+.graph-node-label {
+  fill: #10241c;
+  font-size: 12px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.graph-legend-svg {
+  fill: #4e5d56;
+  font-size: 12px;
+}
+
+.legend-dot.signature-111 {
+  fill: #2f9e78;
+}
+
+.legend-dot.signature-110 {
+  fill: #5a9fd8;
+}
+
+.legend-sample {
+  stroke-width: 2;
 }
 
 @media (max-width: 860px) {
@@ -224,6 +411,13 @@ button {
 
   .workspace {
     min-height: 62vh;
+  }
+
+  .map-control-overlay {
+    left: 12px;
+    right: 12px;
+    top: 12px;
+    max-width: none;
   }
 
   .information-panel {

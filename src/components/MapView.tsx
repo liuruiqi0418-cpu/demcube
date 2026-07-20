@@ -4,11 +4,48 @@ import maplibregl, {
   type MapLayerMouseEvent,
   type StyleSpecification,
 } from "maplibre-gl";
+import { germanyFederalStates } from "../data/mockMetadata";
+import { bwSubregionById } from "../data/bwSubregions";
+import { createStateCubeFootprints } from "../data/stateCubeMetadata";
+import type {
+  FederalStateHover,
+  HierarchyLevel,
+} from "../types/dem";
 
-const DEM_SOURCE_ID = "country-dem-availability";
-const DEM_LAYER_ID = "country-dem-cubes";
+const COUNTRY_SOURCE_ID = "country-dem-availability";
+const COUNTRY_LAYER_ID = "country-dem-cubes";
+const STATE_SOURCE_ID = "germany-states";
+const STATE_FILL_LAYER_ID = "germany-state-fill";
+const STATE_OUTLINE_LAYER_ID = "germany-state-boundaries";
+const STATE_HOVER_LAYER_ID = "germany-state-hover";
+const STATE_SELECTED_LAYER_ID = "germany-state-selected";
+const STATE_CUBE_SOURCE_ID = "state-als-cube-footprints";
+const STATE_CUBE_LAYER_IDS = [
+  "state-als-cube-layer-1",
+  "state-als-cube-layer-2",
+  "state-als-cube-layer-3",
+];
+const BW_SUBREGION_SOURCE_ID = "bw-subregions";
+const BW_SUBREGION_FILL_LAYER_ID = "bw-subregion-fill";
+const BW_SUBREGION_OUTLINE_LAYER_ID = "bw-subregion-boundaries";
+const BW_SUBREGION_HOVER_LAYER_ID = "bw-subregion-hover";
+const BW_SUBREGION_SELECTED_LAYER_ID = "bw-subregion-selected";
 
+const BW_SOURCE_NAME = "Baden-W_rttemberg";
 const europeCenter: LngLatLike = [9.5, 50.5];
+const germanyBounds: maplibregl.LngLatBoundsLike = [
+  [5.7, 47.1],
+  [15.1, 55.2],
+];
+const badenWuerttembergBounds: maplibregl.LngLatBoundsLike = [
+  [7.35, 47.45],
+  [10.65, 49.9],
+];
+const cubeLayerThickness = 52000;
+
+const stateBySourceName = new Map(
+  germanyFederalStates.map((state) => [state.sourceName, state])
+);
 
 const mapStyle: StyleSpecification = {
   version: 8,
@@ -30,12 +67,156 @@ const mapStyle: StyleSpecification = {
 };
 
 interface MapViewProps {
+  level: HierarchyLevel;
   onSelectGermany: () => void;
+  onSelectBadenWuerttemberg: () => void;
+  onStateHover: (state: FederalStateHover | null) => void;
+  onSubRegionHover: (subRegionId: string | null) => void;
+  selectedSubRegionId: string | null;
+  onSelectSubRegion: (subRegionId: string | null) => void;
 }
 
-export default function MapView({ onSelectGermany }: MapViewProps) {
+function setLayerVisibility(
+  map: maplibregl.Map,
+  layerId: string,
+  visibility: "visible" | "none"
+) {
+  if (map.getLayer(layerId)) {
+    map.setLayoutProperty(layerId, "visibility", visibility);
+  }
+}
+
+function stateHoverFromEvent(
+  event: MapLayerMouseEvent
+): FederalStateHover | null {
+  const sourceName = String(
+    event.features?.[0]?.properties?.SHN1NAMN1 ??
+      event.features?.[0]?.properties?.name ??
+      ""
+  );
+
+  if (!sourceName) {
+    return null;
+  }
+
+  const state = stateBySourceName.get(sourceName);
+
+  return {
+    id: state?.id ?? sourceName,
+    name: state?.name ?? sourceName,
+    mockCampaignCount: state?.mockCampaignCount ?? 0,
+  };
+}
+
+function setStateEmphasis(map: maplibregl.Map, level: HierarchyLevel) {
+  if (!map.getLayer(STATE_FILL_LAYER_ID)) {
+    return;
+  }
+
+  map.setPaintProperty(
+    STATE_FILL_LAYER_ID,
+    "fill-opacity",
+    level === "bw-subregions"
+      ? ["case", ["==", ["get", "SHN1NAMN1"], BW_SOURCE_NAME], 0.34, 0.08]
+      : 0.3
+  );
+}
+
+function subRegionIdFromEvent(event: MapLayerMouseEvent): string | null {
+  const id = String(event.features?.[0]?.properties?.id ?? "");
+
+  return bwSubregionById.has(id) ? id : null;
+}
+
+function setMapForLevel(map: maplibregl.Map, level: HierarchyLevel) {
+  const countryVisibility = level === "country" ? "visible" : "none";
+  const stateVisibility = level === "country" ? "none" : "visible";
+  const cubeVisibility = level === "germany-states" ? "visible" : "none";
+  const subRegionVisibility = level === "bw-subregions" ? "visible" : "none";
+  const selectedVisibility = level === "bw-subregions" ? "visible" : "none";
+
+  setLayerVisibility(map, COUNTRY_LAYER_ID, countryVisibility);
+  setLayerVisibility(map, STATE_FILL_LAYER_ID, stateVisibility);
+  setLayerVisibility(map, STATE_OUTLINE_LAYER_ID, stateVisibility);
+  setLayerVisibility(map, STATE_HOVER_LAYER_ID, stateVisibility);
+  setLayerVisibility(map, STATE_SELECTED_LAYER_ID, selectedVisibility);
+  setLayerVisibility(map, BW_SUBREGION_FILL_LAYER_ID, subRegionVisibility);
+  setLayerVisibility(map, BW_SUBREGION_OUTLINE_LAYER_ID, subRegionVisibility);
+  setLayerVisibility(map, BW_SUBREGION_HOVER_LAYER_ID, subRegionVisibility);
+  setLayerVisibility(map, BW_SUBREGION_SELECTED_LAYER_ID, subRegionVisibility);
+
+  STATE_CUBE_LAYER_IDS.forEach((layerId) => {
+    setLayerVisibility(map, layerId, cubeVisibility);
+  });
+
+  setStateEmphasis(map, level);
+
+  if (level === "country") {
+    map.flyTo({
+      center: europeCenter,
+      zoom: 4,
+      pitch: 48,
+      bearing: -12,
+      duration: 900,
+      essential: true,
+    });
+  } else if (level === "germany-states") {
+    map.fitBounds(germanyBounds, {
+      padding: 58,
+      pitch: 50,
+      bearing: -10,
+      duration: 900,
+      essential: true,
+    });
+  } else {
+    map.fitBounds(badenWuerttembergBounds, {
+      padding: 78,
+      pitch: 38,
+      bearing: -8,
+      duration: 900,
+      essential: true,
+    });
+  }
+}
+
+export default function MapView({
+  level,
+  onSelectGermany,
+  onSelectBadenWuerttemberg,
+  onStateHover,
+  onSubRegionHover,
+  selectedSubRegionId,
+  onSelectSubRegion,
+}: MapViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
+  const loadedRef = useRef(false);
+  const levelRef = useRef(level);
+  const onSelectGermanyRef = useRef(onSelectGermany);
+  const onSelectBadenWuerttembergRef = useRef(onSelectBadenWuerttemberg);
+  const onStateHoverRef = useRef(onStateHover);
+  const onSubRegionHoverRef = useRef(onSubRegionHover);
+  const onSelectSubRegionRef = useRef(onSelectSubRegion);
+  const hoveredStateSourceNameRef = useRef<string | null>(null);
+  const hoveredSubRegionIdRef = useRef<string | null>(null);
+  const selectedSubRegionIdRef = useRef<string | null>(null);
+  const resizeTimeoutRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    levelRef.current = level;
+    onSelectGermanyRef.current = onSelectGermany;
+    onSelectBadenWuerttembergRef.current = onSelectBadenWuerttemberg;
+    onStateHoverRef.current = onStateHover;
+    onSubRegionHoverRef.current = onSubRegionHover;
+    onSelectSubRegionRef.current = onSelectSubRegion;
+  }, [
+    level,
+    onSelectGermany,
+    onSelectBadenWuerttemberg,
+    onStateHover,
+    onSubRegionHover,
+    onSelectSubRegion,
+  ]);
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) {
@@ -52,40 +233,21 @@ export default function MapView({ onSelectGermany }: MapViewProps) {
       attributionControl: false,
     });
 
-    mapRef.current = map;
-    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }));
-    map.addControl(
-      new maplibregl.AttributionControl({
-        compact: true,
-      })
-    );
-
-    map.on("load", () => {
-      map.addSource(DEM_SOURCE_ID, {
-        type: "geojson",
-        data: "/mock-data/country-dem-availability.geojson",
-      });
-
-      map.addLayer({
-        id: DEM_LAYER_ID,
-        type: "fill-extrusion",
-        source: DEM_SOURCE_ID,
-        filter: ["==", ["get", "hasHighResolutionDEM"], true],
-        paint: {
-          "fill-extrusion-color": "#36b37e",
-          "fill-extrusion-height": 220000,
-          "fill-extrusion-base": 0,
-          "fill-extrusion-opacity": 0.82,
-        },
-      });
-    });
-
     const handleCubeClick = (event: MapLayerMouseEvent) => {
-      const feature = event.features?.[0];
-      const countryId = feature?.properties?.id;
+      const countryId = event.features?.[0]?.properties?.id;
 
       if (countryId === "DE") {
-        onSelectGermany();
+        onSelectGermanyRef.current();
+      }
+    };
+
+    const handleStateClick = (event: MapLayerMouseEvent) => {
+      const sourceName = String(
+        event.features?.[0]?.properties?.SHN1NAMN1 ?? ""
+      );
+
+      if (sourceName === BW_SOURCE_NAME) {
+        onSelectBadenWuerttembergRef.current();
       }
     };
 
@@ -97,15 +259,359 @@ export default function MapView({ onSelectGermany }: MapViewProps) {
       map.getCanvas().style.cursor = "";
     };
 
-    map.on("click", DEM_LAYER_ID, handleCubeClick);
-    map.on("mouseenter", DEM_LAYER_ID, handleMouseEnter);
-    map.on("mouseleave", DEM_LAYER_ID, handleMouseLeave);
+    const handleStateMove = (event: MapLayerMouseEvent) => {
+      const hoveredState = stateHoverFromEvent(event);
+      const nextSourceName = hoveredState
+        ? (germanyFederalStates.find((state) => state.id === hoveredState.id)
+            ?.sourceName ?? null)
+        : null;
+
+      if (hoveredStateSourceNameRef.current === nextSourceName) {
+        return;
+      }
+
+      hoveredStateSourceNameRef.current = nextSourceName;
+      onStateHoverRef.current(hoveredState);
+      map.setFilter(STATE_HOVER_LAYER_ID, [
+        "==",
+        ["get", "SHN1NAMN1"],
+        nextSourceName ?? "",
+      ]);
+    };
+
+    const handleStateLeave = () => {
+      hoveredStateSourceNameRef.current = null;
+      onStateHoverRef.current(null);
+      map.setFilter(STATE_HOVER_LAYER_ID, ["==", ["get", "SHN1NAMN1"], ""]);
+      map.getCanvas().style.cursor = "";
+    };
+
+    const handleSubRegionClick = (event: MapLayerMouseEvent) => {
+      const subRegionId = subRegionIdFromEvent(event);
+
+      onSelectSubRegionRef.current(subRegionId);
+    };
+
+    const handleSubRegionMove = (event: MapLayerMouseEvent) => {
+      const nextSubRegionId = subRegionIdFromEvent(event);
+
+      if (hoveredSubRegionIdRef.current === nextSubRegionId) {
+        return;
+      }
+
+      if (hoveredSubRegionIdRef.current) {
+        map.setFeatureState(
+          {
+            source: BW_SUBREGION_SOURCE_ID,
+            id: hoveredSubRegionIdRef.current,
+          },
+          { hover: false }
+        );
+      }
+
+      hoveredSubRegionIdRef.current = nextSubRegionId;
+
+      if (nextSubRegionId) {
+        map.setFeatureState(
+          {
+            source: BW_SUBREGION_SOURCE_ID,
+            id: nextSubRegionId,
+          },
+          { hover: true }
+        );
+      }
+
+      onSubRegionHoverRef.current(nextSubRegionId);
+    };
+
+    const handleSubRegionLeave = () => {
+      if (hoveredSubRegionIdRef.current) {
+        map.setFeatureState(
+          {
+            source: BW_SUBREGION_SOURCE_ID,
+            id: hoveredSubRegionIdRef.current,
+          },
+          { hover: false }
+        );
+      }
+
+      hoveredSubRegionIdRef.current = null;
+      onSubRegionHoverRef.current(null);
+      map.getCanvas().style.cursor = "";
+    };
+
+    mapRef.current = map;
+    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }));
+    map.addControl(
+      new maplibregl.AttributionControl({
+        compact: true,
+      })
+    );
+
+    map.on("load", () => {
+      map.addSource(COUNTRY_SOURCE_ID, {
+        type: "geojson",
+        data: "/mock-data/country-dem-availability.geojson",
+      });
+
+      map.addLayer({
+        id: COUNTRY_LAYER_ID,
+        type: "fill-extrusion",
+        source: COUNTRY_SOURCE_ID,
+        filter: ["==", ["get", "hasHighResolutionDEM"], true],
+        paint: {
+          "fill-extrusion-color": "#36b37e",
+          "fill-extrusion-height": 220000,
+          "fill-extrusion-base": 0,
+          "fill-extrusion-opacity": 0.82,
+        },
+      });
+
+      map.addSource(STATE_SOURCE_ID, {
+        type: "geojson",
+        data: "/mock-data/germany-states.geojson",
+      });
+
+      map.addLayer({
+        id: STATE_FILL_LAYER_ID,
+        type: "fill",
+        source: STATE_SOURCE_ID,
+        paint: {
+          "fill-color": "#e6efeb",
+          "fill-opacity": 0.3,
+        },
+        layout: {
+          visibility: "none",
+        },
+      });
+
+      map.addLayer({
+        id: STATE_HOVER_LAYER_ID,
+        type: "fill",
+        source: STATE_SOURCE_ID,
+        paint: {
+          "fill-color": "#8fc7ae",
+          "fill-opacity": 0.42,
+        },
+        filter: ["==", ["get", "SHN1NAMN1"], ""],
+        layout: {
+          visibility: "none",
+        },
+      });
+
+      map.addLayer({
+        id: STATE_SELECTED_LAYER_ID,
+        type: "line",
+        source: STATE_SOURCE_ID,
+        paint: {
+          "line-color": "#0b5f46",
+          "line-width": 4,
+        },
+        filter: ["==", ["get", "SHN1NAMN1"], BW_SOURCE_NAME],
+        layout: {
+          visibility: "none",
+        },
+      });
+
+      map.addLayer({
+        id: STATE_OUTLINE_LAYER_ID,
+        type: "line",
+        source: STATE_SOURCE_ID,
+        paint: {
+          "line-color": "#31443b",
+          "line-width": 1.4,
+        },
+        layout: {
+          visibility: "none",
+        },
+      });
+
+      map.addSource(STATE_CUBE_SOURCE_ID, {
+        type: "geojson",
+        data: createStateCubeFootprints(),
+      });
+
+      STATE_CUBE_LAYER_IDS.forEach((layerId, index) => {
+        const campaignNumber = index + 1;
+        const base = index * cubeLayerThickness;
+        const height = (index + 1) * cubeLayerThickness;
+        const layerColor = ["#8ad0ad", "#4da37f", "#21765d"][index];
+
+        map.addLayer({
+          id: layerId,
+          type: "fill-extrusion",
+          source: STATE_CUBE_SOURCE_ID,
+          filter: [">=", ["get", "campaignCount"], campaignNumber],
+          paint: {
+            "fill-extrusion-color": layerColor,
+            "fill-extrusion-base": base,
+            "fill-extrusion-height": height,
+            "fill-extrusion-opacity": 0.9,
+          },
+          layout: {
+            visibility: "none",
+          },
+        });
+      });
+
+      map.addSource(BW_SUBREGION_SOURCE_ID, {
+        type: "geojson",
+        data: "/mock-data/bw-subregions.geojson",
+        promoteId: "id",
+      });
+
+      map.addLayer({
+        id: BW_SUBREGION_FILL_LAYER_ID,
+        type: "fill",
+        source: BW_SUBREGION_SOURCE_ID,
+        paint: {
+          "fill-color": [
+            "match",
+            ["get", "signature"],
+            "111",
+            "#2f9e78",
+            "110",
+            "#5a9fd8",
+            "#9aa8a0",
+          ],
+          "fill-opacity": 0.58,
+        },
+        layout: {
+          visibility: "none",
+        },
+      });
+
+      map.addLayer({
+        id: BW_SUBREGION_HOVER_LAYER_ID,
+        type: "fill",
+        source: BW_SUBREGION_SOURCE_ID,
+        paint: {
+          "fill-color": "#f3c969",
+          "fill-opacity": [
+            "case",
+            ["boolean", ["feature-state", "hover"], false],
+            0.5,
+            0,
+          ],
+        },
+        layout: {
+          visibility: "none",
+        },
+      });
+
+      map.addLayer({
+        id: BW_SUBREGION_SELECTED_LAYER_ID,
+        type: "line",
+        source: BW_SUBREGION_SOURCE_ID,
+        paint: {
+          "line-color": "#111f1a",
+          "line-width": [
+            "case",
+            ["boolean", ["feature-state", "selected"], false],
+            4,
+            0,
+          ],
+          "line-opacity": [
+            "case",
+            ["boolean", ["feature-state", "selected"], false],
+            1,
+            0,
+          ],
+        },
+        layout: {
+          visibility: "none",
+        },
+      });
+
+      map.addLayer({
+        id: BW_SUBREGION_OUTLINE_LAYER_ID,
+        type: "line",
+        source: BW_SUBREGION_SOURCE_ID,
+        paint: {
+          "line-color": "#ffffff",
+          "line-width": 1.6,
+        },
+        layout: {
+          visibility: "none",
+        },
+      });
+
+      map.on("click", COUNTRY_LAYER_ID, handleCubeClick);
+      map.on("mouseenter", COUNTRY_LAYER_ID, handleMouseEnter);
+      map.on("mouseleave", COUNTRY_LAYER_ID, handleMouseLeave);
+      map.on("click", STATE_FILL_LAYER_ID, handleStateClick);
+      map.on("mousemove", STATE_FILL_LAYER_ID, handleStateMove);
+      map.on("mouseenter", STATE_FILL_LAYER_ID, handleMouseEnter);
+      map.on("mouseleave", STATE_FILL_LAYER_ID, handleStateLeave);
+      map.on("click", BW_SUBREGION_FILL_LAYER_ID, handleSubRegionClick);
+      map.on("mousemove", BW_SUBREGION_FILL_LAYER_ID, handleSubRegionMove);
+      map.on("mouseenter", BW_SUBREGION_FILL_LAYER_ID, handleMouseEnter);
+      map.on("mouseleave", BW_SUBREGION_FILL_LAYER_ID, handleSubRegionLeave);
+
+      loadedRef.current = true;
+      setMapForLevel(map, levelRef.current);
+      resizeTimeoutRef.current = window.setTimeout(() => {
+        map.resize();
+        resizeTimeoutRef.current = null;
+      }, 120);
+    });
 
     return () => {
+      if (resizeTimeoutRef.current !== null) {
+        window.clearTimeout(resizeTimeoutRef.current);
+      }
       map.remove();
       mapRef.current = null;
     };
-  }, [onSelectGermany]);
+  }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+
+    if (!map || !loadedRef.current) {
+      return;
+    }
+
+    setMapForLevel(map, level);
+  }, [level]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+
+    if (
+      !map ||
+      !loadedRef.current ||
+      !map.getLayer(BW_SUBREGION_SELECTED_LAYER_ID)
+    ) {
+      return;
+    }
+
+    if (selectedSubRegionIdRef.current === selectedSubRegionId) {
+      return;
+    }
+
+    if (selectedSubRegionIdRef.current) {
+      map.setFeatureState(
+        {
+          source: BW_SUBREGION_SOURCE_ID,
+          id: selectedSubRegionIdRef.current,
+        },
+        { selected: false }
+      );
+    }
+
+    selectedSubRegionIdRef.current = selectedSubRegionId;
+
+    if (selectedSubRegionId) {
+      map.setFeatureState(
+        {
+          source: BW_SUBREGION_SOURCE_ID,
+          id: selectedSubRegionId,
+        },
+        { selected: true }
+      );
+    }
+  }, [selectedSubRegionId]);
 
   return <div ref={containerRef} className="map-container" />;
 }

@@ -46,15 +46,28 @@ values.
 After selecting Germany, country-level cubes disappear and German
 federal states are displayed.
 
-Each displayed state shows how many mock ALS campaigns it has
-experienced. Each campaign is displayed as an independent vertical
-layer.
+German federal-state polygons are administrative map background only.
+They remain flat and are used for boundaries, hover highlighting,
+labels or tooltips, click interaction, and camera fitting.
+
+Mock ALS campaign availability is shown separately with small symbolic
+square cubes placed above representative center points for selected
+states. Cube footprints must not follow the shape of federal-state
+polygons.
+
+Each campaign is displayed as one contiguous vertical layer inside the
+symbolic square cube. The height of one layer equals the base of the
+next layer. There are no empty gaps between campaign layers.
 
 Example mock states:
 
 - Baden-Wuerttemberg: ALS1, ALS2, ALS3
 - Bayern: ALS1, ALS2
 - Berlin: ALS1
+
+The total cube height represents only campaign count and order. It does
+not represent terrain elevation, DEM pixel values, data volume, coverage
+percentage, or acquisition quality.
 
 ## 4. Sub-Region Level
 
@@ -65,9 +78,12 @@ same ALS availability state.
 
 Example mock sub-regions:
 
-- SR01: ALS1 + ALS2
-- SR02: ALS1 + ALS2 + ALS3
-- SR03: ALS1
+- BW-SR-01: ALS1 + ALS2 + ALS3, signature 111
+- BW-SR-02: ALS1 + ALS2 + ALS3, signature 111
+- BW-SR-03: ALS1 + ALS2, signature 110
+- BW-SR-04: ALS1 + ALS2, signature 110
+- BW-SR-05: ALS1 + ALS2 + ALS3, signature 111
+- BW-SR-06: ALS1 + ALS2, signature 110
 
 Two areas with the same ALS state but without spatial connectivity are
 different sub-regions.
@@ -77,26 +93,28 @@ sub-regions.
 
 ## 5. Relationship Graphs
 
-At sub-region level, the interface can show spatial and temporal graph
-views. These graph types must remain distinguishable.
+At sub-region level, the interface can show a compact layered
+state-relationship graph. Each sub-region appears exactly once, in the
+layer representing its final ALS availability state.
 
-### Spatial Graph
+### Layered State Graph
 
 Nodes represent sub-regions.
 
-Edges represent spatial adjacency, such as a shared boundary.
+Layer 111 contains sub-regions with ALS1 + ALS2 + ALS3.
 
-### Temporal Graph
+Layer 110 contains sub-regions with ALS1 + ALS2.
 
-Nodes represent sub-region campaign states or dataset components.
+Solid edges represent same-state spatial adjacency among sub-regions in
+the same state layer.
 
-Edges may represent:
+Dashed edges represent cross-state spatial adjacency between neighboring
+sub-regions of different states. They do not represent temporal
+continuity.
 
-- temporal update
-- overlap
-- supersedes
-- derived from
-- same acquisition event
+Do not duplicate one sub-region across ALS1, ALS2, and ALS3 layers.
+Do not draw vertical temporal-continuity lines for the same sub-region
+across campaign layers.
 
 ## 6. Detailed Cube Level
 

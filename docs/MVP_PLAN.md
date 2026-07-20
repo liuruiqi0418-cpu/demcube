@@ -33,16 +33,25 @@ Europe
 ## Milestone 3: German State Level
 
 - Display German state boundaries.
-- Show three ALS layers for Baden-Wuerttemberg.
-- Show two ALS layers for Bayern.
-- Show one ALS layer for Berlin.
+- Keep German state polygons flat.
+- Place one small independent symbolic square cube above
+  Baden-Wuerttemberg with three contiguous ALS layers.
+- Place one small independent symbolic square cube above Bayern with two
+  contiguous ALS layers.
+- Place one small independent symbolic square cube above Berlin with one
+  ALS layer.
+- Do not use state polygon geometry as an ALS cube footprint.
 
 ## Milestone 4: Sub-Region Level
 
 - Add mock Baden-Wuerttemberg sub-region polygons.
 - Assign campaign availability signatures.
-- Display the spatial adjacency graph.
-- Display the temporal relationship graph.
+- Display a compact layered state-relationship graph.
+- Place each sub-region exactly once in its final availability state
+  layer.
+- Distinguish same-state spatial adjacency from cross-state spatial
+  adjacency.
+- Synchronize map and graph selection for sub-regions when feasible.
 
 ## Milestone 5: Detailed Cube
 

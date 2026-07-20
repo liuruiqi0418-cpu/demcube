@@ -1,0 +1,10 @@
+{
+  "subregions": [
+    { "id": "BW-SR-01", "name": "Sub-region 01", "signature": "111", "campaignIds": ["ALS1", "ALS2", "ALS3"] },
+    { "id": "BW-SR-02", "name": "Sub-region 02", "signature": "111", "campaignIds": ["ALS1", "ALS2", "ALS3"] },
+    { "id": "BW-SR-03", "name": "Sub-region 03", "signature": "110", "campaignIds": ["ALS1", "ALS2"] },
+    { "id": "BW-SR-04", "name": "Sub-region 04", "signature": "110", "campaignIds": ["ALS1", "ALS2"] },
+    { "id": "BW-SR-05", "name": "Sub-region 05", "signature": "111", "campaignIds": ["ALS1", "ALS2", "ALS3"] },
+    { "id": "BW-SR-06", "name": "Sub-region 06", "signature": "110", "campaignIds": ["ALS1", "ALS2"] }
+  ]
+}
