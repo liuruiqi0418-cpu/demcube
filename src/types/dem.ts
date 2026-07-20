@@ -1,7 +1,8 @@
 export type HierarchyLevel =
   | "country"
-  | "germany-states"
-  | "bw-subregions";
+  | "state"
+  | "subregion"
+  | "terrain";
 
 export interface Country {
   id: string;
@@ -43,6 +44,11 @@ export interface SubRegion {
   name: string;
   campaignIds: string[];
   temporalSignature: TemporalSignature;
+  resolutionMeters: number;
+  modelTypes: Array<"DTM" | "DSM">;
+  datasetCount: number;
+  bbox: [number, number, number, number];
+  labelCenter: [number, number];
 }
 
 export type SubRegionHover = SubRegion;
@@ -55,7 +61,8 @@ export interface SpatialRelationship {
 
 export interface ViewState {
   level: HierarchyLevel;
-  selectedCountryId?: string;
-  selectedStateId?: string;
-  selectedSubRegionId?: string;
+  selectedCountry?: string;
+  selectedState?: string;
+  selectedSubregionId?: string;
+  selectedDatasetId?: string;
 }

@@ -116,7 +116,7 @@ function setStateEmphasis(map: maplibregl.Map, level: HierarchyLevel) {
   map.setPaintProperty(
     STATE_FILL_LAYER_ID,
     "fill-opacity",
-    level === "bw-subregions"
+    level === "subregion" || level === "terrain"
       ? ["case", ["==", ["get", "SHN1NAMN1"], BW_SOURCE_NAME], 0.34, 0.08]
       : 0.3
   );
@@ -131,9 +131,11 @@ function subRegionIdFromEvent(event: MapLayerMouseEvent): string | null {
 function setMapForLevel(map: maplibregl.Map, level: HierarchyLevel) {
   const countryVisibility = level === "country" ? "visible" : "none";
   const stateVisibility = level === "country" ? "none" : "visible";
-  const cubeVisibility = level === "germany-states" ? "visible" : "none";
-  const subRegionVisibility = level === "bw-subregions" ? "visible" : "none";
-  const selectedVisibility = level === "bw-subregions" ? "visible" : "none";
+  const cubeVisibility = level === "state" ? "visible" : "none";
+  const subRegionVisibility =
+    level === "subregion" || level === "terrain" ? "visible" : "none";
+  const selectedVisibility =
+    level === "subregion" || level === "terrain" ? "visible" : "none";
 
   setLayerVisibility(map, COUNTRY_LAYER_ID, countryVisibility);
   setLayerVisibility(map, STATE_FILL_LAYER_ID, stateVisibility);
@@ -160,7 +162,7 @@ function setMapForLevel(map: maplibregl.Map, level: HierarchyLevel) {
       duration: 900,
       essential: true,
     });
-  } else if (level === "germany-states") {
+  } else if (level === "state") {
     map.fitBounds(germanyBounds, {
       padding: 58,
       pitch: 50,

@@ -47,7 +47,7 @@ GeoJSON or recreating the Cesium viewer.
 ## Current Navigation
 
 - Initial level: Europe country view.
-- Clicking the Germany box updates React hierarchy state to `germany-states`.
+- Clicking the Germany box updates React hierarchy state to `state`.
 - The breadcrumb becomes `Europe > Germany`.
 - The information panel title becomes `Germany -- Federal State Level`.
 - Country boxes are hidden and the Cesium camera flies to Germany.
@@ -56,9 +56,14 @@ GeoJSON or recreating the Cesium viewer.
   square state cubes above representative points.
 - State cube layers are vertically contiguous and represent only mock ALS
   campaign count and order.
-- Clicking Baden-Wuerttemberg enters the existing Baden-Wuerttemberg level,
-  hides state cubes, keeps the Baden-Wuerttemberg boundary highlighted, and
-  de-emphasizes unrelated state polygons.
+- Clicking Baden-Wuerttemberg enters the Baden-Wuerttemberg sub-region level,
+  hides state cubes, keeps the Baden-Wuerttemberg boundary highlighted,
+  de-emphasizes unrelated state polygons, and shows the mock sub-region
+  polygons from `public/mock-data/bw-subregions.geojson`.
+- Baden-Wuerttemberg sub-regions are connected DEM coverage areas with
+  consistent temporal availability. They are not administrative districts.
+- Sub-region polygons and labels are created once and shown or hidden through
+  hierarchy state; they are not duplicated when re-entering the level.
 - Back navigation returns to the Europe view, restores the Europe camera, and
   shows Germany, Netherlands, and Spain boxes again.
 
@@ -71,5 +76,5 @@ The existing domain model is unchanged:
   state points.
 - State-level cube footprints do not follow administrative boundaries.
 - Campaign layers are contiguous.
-- Baden-Wuerttemberg sub-regions and relationship graph remain part of the
-  MapLibre prototype and are not reimplemented in Cesium yet.
+- The Baden-Wuerttemberg relationship graph remains part of the MapLibre
+  prototype and is not reimplemented in Cesium yet.

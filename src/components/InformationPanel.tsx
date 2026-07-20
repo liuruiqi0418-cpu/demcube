@@ -9,6 +9,7 @@ import SubregionRelationshipGraph from "./SubregionRelationshipGraph";
 import type {
   FederalStateHover,
   HierarchyLevel,
+  SubRegion,
 } from "../types/dem";
 
 interface InformationPanelProps {
@@ -17,7 +18,33 @@ interface InformationPanelProps {
   hoveredState: FederalStateHover | null;
   hoveredSubRegionId: string | null;
   selectedSubRegionId: string | null;
-  onSelectSubRegion: (subRegionId: string) => void;
+  onSelectSubRegion: (subRegionId: string | null) => void;
+  onOpenSubregionTerrain: (subregion: SubRegion) => void;
+}
+
+const campaignIds = ["ALS1", "ALS2", "ALS3"] as const;
+
+function formatBbox(bbox: [number, number, number, number]) {
+  return bbox.map((value) => value.toFixed(2)).join(", ");
+}
+
+function renderCampaignAvailability(subregion: SubRegion) {
+  return (
+    <div className="campaign-availability" aria-label="Campaign availability">
+      {campaignIds.map((campaignId) => {
+        const isAvailable = subregion.campaignIds.includes(campaignId);
+
+        return (
+          <span
+            key={campaignId}
+            className={`campaign-chip ${isAvailable ? "available" : "missing"}`}
+          >
+            {campaignId} {isAvailable ? "available" : "unavailable"}
+          </span>
+        );
+      })}
+    </div>
+  );
 }
 
 export default function InformationPanel({
@@ -27,6 +54,7 @@ export default function InformationPanel({
   hoveredSubRegionId,
   selectedSubRegionId,
   onSelectSubRegion,
+  onOpenSubregionTerrain,
 }: InformationPanelProps) {
   const hoveredSubRegion = hoveredSubRegionId
     ? bwSubregionById.get(hoveredSubRegionId)
@@ -53,7 +81,7 @@ export default function InformationPanel({
               ))}
             </ul>
           </>
-        ) : level === "germany-states" ? (
+        ) : level === "state" ? (
           <>
             <h2>Germany — Federal State Level</h2>
             <p className="level-label">German state overview</p>
@@ -78,17 +106,96 @@ export default function InformationPanel({
               ))}
             </ul>
           </>
-        ) : level === "bw-subregions" && mapEngine === "cesium" ? (
-          <>
-            <h2>Baden-Wuerttemberg -- Sub-region Level</h2>
-            <p className="level-label">Cesium migration placeholder</p>
-            <p>
-              The Cesium state milestone stops at the selected
-              Baden-Wuerttemberg boundary. Mock sub-regions and the layered
-              relationship graph remain in the MapLibre prototype and will be
-              migrated in a later milestone.
+        ) : mapEngine === "cesium" ? (
+          <div className="sidebar-mode subregion-sidebar">
+            <h2>
+              {level === "terrain"
+                ? "Sub-region Terrain View"
+                : "Baden-Wuerttemberg -- Sub-regions"}
+            </h2>
+            <p className="level-label">
+              Connected DEM temporal availability areas
             </p>
-          </>
+            <p>
+              Sub-regions represent spatially connected areas with consistent
+              DEM epoch availability. They are not administrative districts.
+            </p>
+            {activeSubRegion ? (
+              <section className="subregion-detail" aria-label="Selected sub-region">
+                <div className="hover-readout">
+                  <span>Selected sub-region</span>
+                  <strong>{activeSubRegion.id}</strong>
+                  <small>{activeSubRegion.name}</small>
+                </div>
+                {renderCampaignAvailability(activeSubRegion)}
+                <dl className="metadata-grid">
+                  <div>
+                    <dt>Available campaigns</dt>
+                    <dd>{activeSubRegion.campaignIds.join(", ")}</dd>
+                  </div>
+                  <div>
+                    <dt>Missing campaigns</dt>
+                    <dd>
+                      {campaignIds
+                        .filter(
+                          (campaignId) =>
+                            !activeSubRegion.campaignIds.includes(campaignId)
+                        )
+                        .join(", ") || "None"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Resolution</dt>
+                    <dd>{activeSubRegion.resolutionMeters} m</dd>
+                  </div>
+                  <div>
+                    <dt>Model types</dt>
+                    <dd>{activeSubRegion.modelTypes.join(", ")}</dd>
+                  </div>
+                  <div>
+                    <dt>Bounding box</dt>
+                    <dd>{formatBbox(activeSubRegion.bbox)}</dd>
+                  </div>
+                  <div>
+                    <dt>Dataset count</dt>
+                    <dd>{activeSubRegion.datasetCount}</dd>
+                  </div>
+                </dl>
+                <button
+                  type="button"
+                  className="terrain-button"
+                  onClick={() => onOpenSubregionTerrain(activeSubRegion)}
+                >
+                  Open terrain view
+                </button>
+              </section>
+            ) : (
+              <div className="hover-readout">
+                <span>Selected sub-region</span>
+                <strong>None</strong>
+                <small>Click a sub-region on the map or in the list.</small>
+              </div>
+            )}
+            <ul className="country-list subregion-list">
+              {bwSubregions.map((subregion) => (
+                <li key={subregion.id}>
+                  <button
+                    type="button"
+                    className={`subregion-list-button ${
+                      selectedSubRegionId === subregion.id ? "selected" : ""
+                    }`}
+                    onClick={() => onSelectSubRegion(subregion.id)}
+                  >
+                    <span>
+                      {subregion.id}
+                      <small>{subregion.campaignIds.join(", ")}</small>
+                    </span>
+                    <strong>{subregion.temporalSignature}</strong>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
         ) : (
           <div className="sidebar-mode subregion-sidebar">
             <h2>Baden-Württemberg — Sub-region Level</h2>

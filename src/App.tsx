@@ -7,7 +7,7 @@ import NavigationBreadcrumb from "./components/NavigationBreadcrumb";
 import BadenWuerttembergSubregionsView from "./views/BadenWuerttembergSubregionsView";
 import CountryOverview from "./views/CountryOverview";
 import GermanyStatesView from "./views/GermanyStatesView";
-import type { FederalStateHover, ViewState } from "./types/dem";
+import type { FederalStateHover, SubRegion, ViewState } from "./types/dem";
 
 const initialViewState: ViewState = {
   level: "country",
@@ -29,46 +29,68 @@ export default function App() {
   const [hoveredSubRegionId, setHoveredSubRegionId] = useState<string | null>(
     null
   );
-  const [selectedSubRegionId, setSelectedSubRegionId] = useState<string | null>(
-    null
-  );
+  const selectedSubregionId = viewState.selectedSubregionId ?? null;
 
   const openGermanyStates = useCallback(() => {
     setHoveredState(null);
     setHoveredSubRegionId(null);
-    setSelectedSubRegionId(null);
     setViewState({
-      level: "germany-states",
-      selectedCountryId: "DE",
+      level: "state",
+      selectedCountry: "DE",
     });
   }, []);
 
   const openBadenWuerttemberg = useCallback(() => {
     setHoveredState(null);
     setHoveredSubRegionId(null);
-    setSelectedSubRegionId(null);
     setViewState({
-      level: "bw-subregions",
-      selectedCountryId: "DE",
-      selectedStateId: "DE-BW",
+      level: "subregion",
+      selectedCountry: "DE",
+      selectedState: "DE-BW",
     });
   }, []);
 
   const returnToCountries = useCallback(() => {
     setHoveredState(null);
     setHoveredSubRegionId(null);
-    setSelectedSubRegionId(null);
     setViewState(initialViewState);
   }, []);
 
   const returnToGermanyStates = useCallback(() => {
     setHoveredState(null);
     setHoveredSubRegionId(null);
-    setSelectedSubRegionId(null);
     setViewState({
-      level: "germany-states",
-      selectedCountryId: "DE",
+      level: "state",
+      selectedCountry: "DE",
     });
+  }, []);
+
+  const setSelectedSubregion = useCallback((subregionId: string | null) => {
+    setViewState((currentViewState) => ({
+      ...currentViewState,
+      selectedSubregionId: subregionId ?? undefined,
+      selectedDatasetId: undefined,
+    }));
+  }, []);
+
+  const openSubregionTerrain = useCallback((subregion: SubRegion) => {
+    setHoveredSubRegionId(null);
+    setViewState({
+      level: "terrain",
+      selectedCountry: "DE",
+      selectedState: "DE-BW",
+      selectedSubregionId: subregion.id,
+    });
+  }, []);
+
+  const returnToSubregions = useCallback(() => {
+    setHoveredSubRegionId(null);
+    setViewState((currentViewState) => ({
+      level: "subregion",
+      selectedCountry: "DE",
+      selectedState: "DE-BW",
+      selectedSubregionId: currentViewState.selectedSubregionId,
+    }));
   }, []);
 
   return (
@@ -84,6 +106,10 @@ export default function App() {
                 onSelectGermany={openGermanyStates}
                 onSelectBadenWuerttemberg={openBadenWuerttemberg}
                 onStateHover={setHoveredState}
+                hoveredSubregionId={hoveredSubRegionId}
+                selectedSubregionId={selectedSubregionId}
+                onSubRegionHover={setHoveredSubRegionId}
+                onSelectSubRegion={setSelectedSubregion}
               />
             ) : (
               <MapView
@@ -92,18 +118,21 @@ export default function App() {
                 onSelectBadenWuerttemberg={openBadenWuerttemberg}
                 onStateHover={setHoveredState}
                 onSubRegionHover={setHoveredSubRegionId}
-                selectedSubRegionId={selectedSubRegionId}
-                onSelectSubRegion={setSelectedSubRegionId}
+                selectedSubRegionId={selectedSubregionId}
+                onSelectSubRegion={setSelectedSubregion}
               />
             )}
             {viewState.level === "country" && <CountryOverview />}
-            {viewState.level === "germany-states" && (
+            {viewState.level === "state" && (
               <GermanyStatesView onBack={returnToCountries} />
             )}
-            {viewState.level === "bw-subregions" && (
+            {viewState.level === "subregion" && (
               <BadenWuerttembergSubregionsView
                 onBack={returnToGermanyStates}
               />
+            )}
+            {viewState.level === "terrain" && (
+              <BadenWuerttembergSubregionsView onBack={returnToSubregions} />
             )}
           </div>
         </section>
@@ -112,8 +141,9 @@ export default function App() {
           mapEngine={activeMapEngine}
           hoveredState={hoveredState}
           hoveredSubRegionId={hoveredSubRegionId}
-          selectedSubRegionId={selectedSubRegionId}
-          onSelectSubRegion={setSelectedSubRegionId}
+          selectedSubRegionId={selectedSubregionId}
+          onSelectSubRegion={setSelectedSubregion}
+          onOpenSubregionTerrain={openSubregionTerrain}
         />
       </main>
     </div>
