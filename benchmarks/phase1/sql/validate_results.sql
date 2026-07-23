@@ -1,0 +1,32 @@
+-- Benchmark phase: Phase 1A - Revised AOI Design and Smoke Benchmark.
+-- Strategy name: Validation summary entrypoint.
+-- Tables used: none directly in this note file; validation is produced by
+--   run_phase1_benchmark.mjs from the three strategy result sets.
+-- Tables intentionally excluded: none.
+-- Input parameters: strategy result rows generated for each AOI and required
+--   epoch set.
+-- Output fields: paths to validation_results.json and validation_summary.csv.
+-- Uses sub-region state: indirectly, only through Strategy C result rows.
+--
+-- Validation notes for Phase 1.
+--
+-- The benchmark runner executes all strategy queries, normalizes their result
+-- arrays, and writes:
+--   - benchmarks/phase1/results/validation_results.json
+--   - benchmarks/phase1/results/validation_summary.csv
+--
+-- Logical validation checks:
+--   1. sorted distinct tile IDs
+--   2. sorted distinct ODC dataset IDs
+--   3. dataset IDs grouped by campaign
+--   4. coverage area differences in square metres
+--
+-- Expected interpretation:
+--   - Strategy B and Strategy C should match after C applies the exact AOI
+--     tile-envelope filter.
+--   - Strategy A may differ because the native ODC index has metadata
+--     lat/lon extents and region codes, but no EuroDEM sub-region state or
+--     relational tile-membership coverage model.
+
+SELECT
+  'See run_phase1_benchmark.mjs validation output.' AS validation_entrypoint;

@@ -1,0 +1,18 @@
+{
+  "postgresql_version": "PostgreSQL 18.1 on x86_64-windows, compiled by msvc-19.44.35222, 64-bit",
+  "postgis_version": "POSTGIS=\"3.6.2 3.6.2\" [EXTENSION] PGSQL=\"180\" GEOS=\"3.14.1dev-CAPI-1.20.4\" PROJ=\"8.2.1 NETWORK_ENABLED=OFF URL_ENDPOINT=https://cdn.proj.org USER_WRITABLE_DIRECTORY=<redacted-local-path>\" (compiled against PROJ 8.2.1) LIBXML=\"2.12.5\" LIBJSON=\"0.12\" LIBPROTOBUF=\"1.2.1\" WAGYU=\"0.5.0 (Internal)\"",
+  "open_data_cube_version": "not recorded; datacube CLI version unavailable in this Node benchmark archive step",
+  "nodejs_version": "v24.18.0",
+  "npm_version": "11.16.0",
+  "operating_system": "Windows_NT 10.0.26200 x64",
+  "database_name": "Europe_Opendatacube",
+  "postgresql_settings": {
+    "track_io_timing": "off",
+    "shared_buffers": "128MB",
+    "work_mem": "4MB",
+    "effective_cache_size": "4GB",
+    "random_page_cost": "4",
+    "max_parallel_workers_per_gather": "2"
+  },
+  "repository_git_commit": "609250433a7f432c9829f3fab8dcf8a03784ab66"
+}

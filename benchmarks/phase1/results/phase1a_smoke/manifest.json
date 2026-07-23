@@ -1,0 +1,57 @@
+{
+  "phase_id": "phase1a",
+  "phase_name": "Revised AOI Design and Smoke Benchmark",
+  "benchmark_type": "one_run_smoke",
+  "execution_timestamp": "2026-07-23T09:46:03.812Z",
+  "git_commit_hash": "609250433a7f432c9829f3fab8dcf8a03784ab66",
+  "git_branch": "benchmark/phase1a",
+  "working_tree_clean": false,
+  "required_epoch_combinations": [
+    {
+      "key": "ALS12",
+      "epochs": [
+        "ALS1",
+        "ALS2"
+      ]
+    },
+    {
+      "key": "ALS123",
+      "epochs": [
+        "ALS1",
+        "ALS2",
+        "ALS3"
+      ]
+    }
+  ],
+  "aoi_ids": [
+    "small_als12_only",
+    "medium_als12_only",
+    "small_als123_only",
+    "medium_als123_only",
+    "small_mixed",
+    "medium_mixed",
+    "large_mixed",
+    "medium_subregion_aligned_best_case"
+  ],
+  "strategies_tested": [
+    "strategy_a_native_odc",
+    "strategy_b_tile_level",
+    "strategy_c_subregion"
+  ],
+  "measured_runs": 1,
+  "warmup_runs": 0,
+  "correctness_status": "Strategies B and C returned identical tile and dataset IDs for all Phase 1A AOI and epoch combinations.",
+  "known_limitations": [
+    "One-run smoke timing only; not final statistical performance evidence.",
+    "Database cache state was not controlled as a formal repeated benchmark.",
+    "Strategy A native ODC metadata inference is not logically equivalent to EuroDEM tile membership for every AOI.",
+    "Raster loading, terrain rendering, AI and change detection were not benchmarked."
+  ],
+  "paths": {
+    "config": "benchmarks/phase1/config/",
+    "raw_results": "benchmarks/phase1/results/phase1a_smoke/raw/",
+    "summaries": "benchmarks/phase1/results/phase1a_smoke/summary/",
+    "reports": "benchmarks/phase1/reports/phase1a_smoke_report.md",
+    "figures": "benchmarks/phase1/figures/phase1a/"
+  }
+}

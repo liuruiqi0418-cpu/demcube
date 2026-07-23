@@ -1,0 +1,41 @@
+{
+  "phase_id": "phase1a",
+  "phase_name": "Revised AOI Design and Smoke Benchmark",
+  "benchmark_type": "one_run_smoke",
+  "model_type": "DTM",
+  "aoi_ids": [
+    "small_als12_only",
+    "medium_als12_only",
+    "small_als123_only",
+    "medium_als123_only",
+    "small_mixed",
+    "medium_mixed",
+    "large_mixed",
+    "medium_subregion_aligned_best_case"
+  ],
+  "required_epoch_combinations": [
+    {
+      "key": "ALS12",
+      "epochs": [
+        "ALS1",
+        "ALS2"
+      ]
+    },
+    {
+      "key": "ALS123",
+      "epochs": [
+        "ALS1",
+        "ALS2",
+        "ALS3"
+      ]
+    }
+  ],
+  "strategies": [
+    "strategy_a_native_odc",
+    "strategy_b_tile_level",
+    "strategy_c_subregion"
+  ],
+  "warmup_runs": 0,
+  "measured_runs": 1,
+  "note": "Phase 1A is a one-run smoke benchmark. Future repeated runs belong under results/phase1b_repeated/."
+}

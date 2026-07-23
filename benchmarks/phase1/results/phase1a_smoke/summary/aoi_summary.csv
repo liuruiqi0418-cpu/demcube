@@ -1,0 +1,9 @@
+aoi_id,category,area_km2,als12_percentage,als123_percentage,intersected_tiles,intersected_subregions
+"small_als12_only","ALS12-only","100","100","0","121","1"
+"medium_als12_only","ALS12-only","900","100","0","961","1"
+"small_als123_only","ALS123-only","57","0","100","62","1"
+"medium_als123_only","ALS123-only","304","0","100","304","1"
+"small_mixed","Mixed","100","62.25000000000001","37.75","110","2"
+"medium_mixed","Mixed","870","64.72","35.28","899","2"
+"large_mixed","Mixed","10092","86.82","13.18","10092","4"
+"medium_subregion_aligned_best_case","ALS123-only","1014","0","100","1014","1"

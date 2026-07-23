@@ -1,0 +1,9 @@
+aoi_id,category,area_km2,als12_percentage,als123_percentage,intersected_tiles,intersected_subregions,size_category,relationship_to_subregion,notes
+"small_als12_only","ALS12-only","100","100","0","121","1","small","representative_temporal_coverage_aoi","10 km by 10 km AOI clipped inside ALS1+ALS2-only coverage"
+"medium_als12_only","ALS12-only","900","100","0","961","1","medium","representative_temporal_coverage_aoi","30 km by 30 km AOI clipped inside ALS1+ALS2-only coverage"
+"small_als123_only","ALS123-only","57","0","100","62","1","small","representative_temporal_coverage_aoi","10 km by 10 km AOI clipped inside ALS1+ALS2+ALS3 coverage"
+"medium_als123_only","ALS123-only","304","0","100","304","1","medium","representative_temporal_coverage_aoi","30 km by 30 km AOI clipped inside ALS1+ALS2+ALS3 coverage"
+"small_mixed","Mixed","100","62.25000000000001","37.75","110","2","small","representative_temporal_coverage_aoi","10 km by 10 km AOI centered near the ALS12/ALS123 boundary"
+"medium_mixed","Mixed","870","64.72","35.28","899","2","medium","representative_temporal_coverage_aoi","30 km by 30 km AOI centered near the ALS12/ALS123 boundary"
+"large_mixed","Mixed","10092","86.82","13.18","10092","4","large","representative_temporal_coverage_aoi","All current DTM coverage, crossing ALS12 and ALS123 states"
+"medium_subregion_aligned_best_case","ALS123-only","1014","0","100","1014","1","medium","subregion_aligned_best_case_for_strategy_c","Best-case AOI exactly aligned to the largest ALS123 sub-region"

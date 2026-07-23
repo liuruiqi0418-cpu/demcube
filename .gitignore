@@ -36,3 +36,19 @@ data/local/
 *.tiff
 *.las
 *.laz
+
+# Benchmark generated artifacts
+benchmarks/phase1/results/*
+!benchmarks/phase1/results/phase1a_smoke/
+benchmarks/phase1/results/phase1a_smoke/raw/
+!benchmarks/phase1/results/phase1a_smoke/manifest.json
+!benchmarks/phase1/results/phase1a_smoke/environment.json
+!benchmarks/phase1/results/phase1a_smoke/summary/
+!benchmarks/phase1/results/phase1a_smoke/summary/**
+benchmarks/phase1/results/phase1b_repeated/
+benchmarks/phase1/figures/
+benchmarks/phase1/**/*.log
+benchmarks/phase1/**/*.tmp
+benchmarks/phase1/**/*.bak
+benchmarks/phase1/**/*.dump
+benchmarks/phase1/**/*.sql.gz
