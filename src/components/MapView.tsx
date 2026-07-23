@@ -5,9 +5,10 @@ import maplibregl, {
   type StyleSpecification,
 } from "maplibre-gl";
 import { germanyFederalStates } from "../data/mockMetadata";
-import { bwSubregionById } from "../data/bwSubregions";
 import { createStateCubeFootprints } from "../data/stateCubeMetadata";
 import type {
+  AvailabilityFocus,
+  DatabaseSubregionFeatureCollection,
   FederalStateHover,
   HierarchyLevel,
 } from "../types/dem";
@@ -25,11 +26,12 @@ const STATE_CUBE_LAYER_IDS = [
   "state-als-cube-layer-2",
   "state-als-cube-layer-3",
 ];
-const BW_SUBREGION_SOURCE_ID = "bw-subregions";
-const BW_SUBREGION_FILL_LAYER_ID = "bw-subregion-fill";
-const BW_SUBREGION_OUTLINE_LAYER_ID = "bw-subregion-boundaries";
-const BW_SUBREGION_HOVER_LAYER_ID = "bw-subregion-hover";
-const BW_SUBREGION_SELECTED_LAYER_ID = "bw-subregion-selected";
+const SUBREGION_SOURCE_ID = "subregions";
+const SUBREGION_FILL_LAYER_ID = "subregion-fill";
+const SUBREGION_OUTLINE_LAYER_ID = "subregion-boundaries";
+const SUBREGION_HOVER_LAYER_ID = "subregion-hover";
+const SUBREGION_SELECTED_LAYER_ID = "subregion-selected";
+const SUBREGION_LABEL_LAYER_ID = "subregion-labels";
 
 const BW_SOURCE_NAME = "Baden-W_rttemberg";
 const europeCenter: LngLatLike = [9.5, 50.5];
@@ -43,18 +45,24 @@ const badenWuerttembergBounds: maplibregl.LngLatBoundsLike = [
 ];
 const cubeLayerThickness = 52000;
 
+const emptySubregionCollection: DatabaseSubregionFeatureCollection = {
+  type: "FeatureCollection",
+  features: [],
+};
+
 const stateBySourceName = new Map(
   germanyFederalStates.map((state) => [state.sourceName, state])
 );
 
 const mapStyle: StyleSpecification = {
   version: 8,
+  glyphs: "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
   sources: {
     osm: {
       type: "raster",
       tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
       tileSize: 256,
-      attribution: "© OpenStreetMap contributors",
+      attribution: "Â© OpenStreetMap contributors",
     },
   },
   layers: [
@@ -74,6 +82,9 @@ interface MapViewProps {
   onSubRegionHover: (subRegionId: string | null) => void;
   selectedSubRegionId: string | null;
   onSelectSubRegion: (subRegionId: string | null) => void;
+  subregionsGeoJson: DatabaseSubregionFeatureCollection;
+  availabilityFocus: AvailabilityFocus;
+  hoveredSubRegionId: string | null;
 }
 
 function setLayerVisibility(
@@ -84,6 +95,125 @@ function setLayerVisibility(
   if (map.getLayer(layerId)) {
     map.setLayoutProperty(layerId, "visibility", visibility);
   }
+}
+
+function getSubregionSource(map: maplibregl.Map) {
+  return map.getSource(SUBREGION_SOURCE_ID) as maplibregl.GeoJSONSource | undefined;
+}
+
+function setSubregionSourceData(
+  map: maplibregl.Map,
+  data: DatabaseSubregionFeatureCollection
+) {
+  const source = getSubregionSource(map);
+
+  if (!source) {
+    return;
+  }
+
+  source.setData(
+    data as unknown as Parameters<maplibregl.GeoJSONSource["setData"]>[0]
+  );
+}
+
+function setSubregionAvailabilityFocus(
+  map: maplibregl.Map,
+  availabilityFocus: AvailabilityFocus
+) {
+  if (!map.getLayer(SUBREGION_FILL_LAYER_ID)) {
+    return;
+  }
+
+  map.setPaintProperty(
+    SUBREGION_FILL_LAYER_ID,
+    "fill-opacity",
+    availabilityFocus === "all"
+      ? 0.62
+      : [
+          "case",
+          ["==", ["get", "temporal_stack_id"], availabilityFocus],
+          0.66,
+          0.16,
+        ]
+  );
+}
+
+function setSubregionHoverState(
+  map: maplibregl.Map,
+  previousSubRegionId: string | null,
+  nextSubRegionId: string | null
+) {
+  if (previousSubRegionId) {
+    map.setFeatureState(
+      {
+        source: SUBREGION_SOURCE_ID,
+        id: previousSubRegionId,
+      },
+      { hover: false }
+    );
+  }
+
+  if (nextSubRegionId) {
+    map.setFeatureState(
+      {
+        source: SUBREGION_SOURCE_ID,
+        id: nextSubRegionId,
+      },
+      { hover: true }
+    );
+  }
+}
+
+function extendBoundsWithCoordinates(
+  bounds: maplibregl.LngLatBounds,
+  coordinates: unknown
+) {
+  if (!Array.isArray(coordinates)) {
+    return;
+  }
+
+  if (
+    typeof coordinates[0] === "number" &&
+    typeof coordinates[1] === "number"
+  ) {
+    bounds.extend([coordinates[0], coordinates[1]]);
+    return;
+  }
+
+  coordinates.forEach((childCoordinates) => {
+    extendBoundsWithCoordinates(bounds, childCoordinates);
+  });
+}
+
+function getFeatureCollectionBounds(
+  data: DatabaseSubregionFeatureCollection
+) {
+  const bounds = new maplibregl.LngLatBounds();
+
+  data.features.forEach((feature) => {
+    extendBoundsWithCoordinates(bounds, feature.geometry.coordinates);
+  });
+
+  return bounds.isEmpty() ? null : bounds;
+}
+
+function fitToSubregionData(
+  map: maplibregl.Map,
+  data: DatabaseSubregionFeatureCollection
+) {
+  const bounds = getFeatureCollectionBounds(data);
+
+  if (!bounds) {
+    return;
+  }
+
+  map.fitBounds(bounds, {
+    padding: 78,
+    pitch: 38,
+    bearing: -8,
+    duration: 900,
+    essential: true,
+  });
 }
 
 function stateHoverFromEvent(
@@ -123,9 +253,13 @@ function setStateEmphasis(map: maplibregl.Map, level: HierarchyLevel) {
 }
 
 function subRegionIdFromEvent(event: MapLayerMouseEvent): string | null {
-  const id = String(event.features?.[0]?.properties?.id ?? "");
+  const id = String(
+    event.features?.[0]?.properties?.sub_region_id ??
+      event.features?.[0]?.id ??
+      ""
+  );
 
-  return bwSubregionById.has(id) ? id : null;
+  return id || null;
 }
 
 function setMapForLevel(map: maplibregl.Map, level: HierarchyLevel) {
@@ -140,10 +274,11 @@ function setMapForLevel(map: maplibregl.Map, level: HierarchyLevel) {
   setLayerVisibility(map, STATE_OUTLINE_LAYER_ID, stateVisibility);
   setLayerVisibility(map, STATE_HOVER_LAYER_ID, stateVisibility);
   setLayerVisibility(map, STATE_SELECTED_LAYER_ID, selectedVisibility);
-  setLayerVisibility(map, BW_SUBREGION_FILL_LAYER_ID, subRegionVisibility);
-  setLayerVisibility(map, BW_SUBREGION_OUTLINE_LAYER_ID, subRegionVisibility);
-  setLayerVisibility(map, BW_SUBREGION_HOVER_LAYER_ID, subRegionVisibility);
-  setLayerVisibility(map, BW_SUBREGION_SELECTED_LAYER_ID, subRegionVisibility);
+  setLayerVisibility(map, SUBREGION_FILL_LAYER_ID, subRegionVisibility);
+  setLayerVisibility(map, SUBREGION_OUTLINE_LAYER_ID, subRegionVisibility);
+  setLayerVisibility(map, SUBREGION_HOVER_LAYER_ID, subRegionVisibility);
+  setLayerVisibility(map, SUBREGION_SELECTED_LAYER_ID, subRegionVisibility);
+  setLayerVisibility(map, SUBREGION_LABEL_LAYER_ID, subRegionVisibility);
 
   STATE_CUBE_LAYER_IDS.forEach((layerId) => {
     setLayerVisibility(map, layerId, cubeVisibility);
@@ -187,11 +322,16 @@ export default function MapView({
   onSubRegionHover,
   selectedSubRegionId,
   onSelectSubRegion,
+  subregionsGeoJson,
+  availabilityFocus,
+  hoveredSubRegionId,
 }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const loadedRef = useRef(false);
   const levelRef = useRef(level);
+  const subregionsGeoJsonRef = useRef(subregionsGeoJson);
+  const availabilityFocusRef = useRef(availabilityFocus);
   const onSelectGermanyRef = useRef(onSelectGermany);
   const onSelectBadenWuerttembergRef = useRef(onSelectBadenWuerttemberg);
   const onStateHoverRef = useRef(onStateHover);
@@ -204,6 +344,8 @@ export default function MapView({
 
   useEffect(() => {
     levelRef.current = level;
+    subregionsGeoJsonRef.current = subregionsGeoJson;
+    availabilityFocusRef.current = availabilityFocus;
     onSelectGermanyRef.current = onSelectGermany;
     onSelectBadenWuerttembergRef.current = onSelectBadenWuerttemberg;
     onStateHoverRef.current = onStateHover;
@@ -211,6 +353,8 @@ export default function MapView({
     onSelectSubRegionRef.current = onSelectSubRegion;
   }, [
     level,
+    subregionsGeoJson,
+    availabilityFocus,
     onSelectGermany,
     onSelectBadenWuerttemberg,
     onStateHover,
@@ -300,25 +444,13 @@ export default function MapView({
       }
 
       if (hoveredSubRegionIdRef.current) {
-        map.setFeatureState(
-          {
-            source: BW_SUBREGION_SOURCE_ID,
-            id: hoveredSubRegionIdRef.current,
-          },
-          { hover: false }
-        );
+        setSubregionHoverState(map, hoveredSubRegionIdRef.current, null);
       }
 
       hoveredSubRegionIdRef.current = nextSubRegionId;
 
       if (nextSubRegionId) {
-        map.setFeatureState(
-          {
-            source: BW_SUBREGION_SOURCE_ID,
-            id: nextSubRegionId,
-          },
-          { hover: true }
-        );
+        setSubregionHoverState(map, null, nextSubRegionId);
       }
 
       onSubRegionHoverRef.current(nextSubRegionId);
@@ -326,13 +458,7 @@ export default function MapView({
 
     const handleSubRegionLeave = () => {
       if (hoveredSubRegionIdRef.current) {
-        map.setFeatureState(
-          {
-            source: BW_SUBREGION_SOURCE_ID,
-            id: hoveredSubRegionIdRef.current,
-          },
-          { hover: false }
-        );
+        setSubregionHoverState(map, hoveredSubRegionIdRef.current, null);
       }
 
       hoveredSubRegionIdRef.current = null;
@@ -454,27 +580,29 @@ export default function MapView({
         });
       });
 
-      map.addSource(BW_SUBREGION_SOURCE_ID, {
+      map.addSource(SUBREGION_SOURCE_ID, {
         type: "geojson",
-        data: "/mock-data/bw-subregions.geojson",
-        promoteId: "id",
+        data: emptySubregionCollection as unknown as Parameters<
+          maplibregl.GeoJSONSource["setData"]
+        >[0],
+        promoteId: "sub_region_id",
       });
 
       map.addLayer({
-        id: BW_SUBREGION_FILL_LAYER_ID,
+        id: SUBREGION_FILL_LAYER_ID,
         type: "fill",
-        source: BW_SUBREGION_SOURCE_ID,
+        source: SUBREGION_SOURCE_ID,
         paint: {
           "fill-color": [
             "match",
-            ["get", "signature"],
-            "111",
+            ["get", "temporal_stack_id"],
+            "ALS1_ALS2_ALS3",
             "#2f9e78",
-            "110",
+            "ALS1_ALS2",
             "#5a9fd8",
             "#9aa8a0",
           ],
-          "fill-opacity": 0.58,
+          "fill-opacity": 0.62,
         },
         layout: {
           visibility: "none",
@@ -482,9 +610,9 @@ export default function MapView({
       });
 
       map.addLayer({
-        id: BW_SUBREGION_HOVER_LAYER_ID,
+        id: SUBREGION_HOVER_LAYER_ID,
         type: "fill",
-        source: BW_SUBREGION_SOURCE_ID,
+        source: SUBREGION_SOURCE_ID,
         paint: {
           "fill-color": "#f3c969",
           "fill-opacity": [
@@ -500,9 +628,9 @@ export default function MapView({
       });
 
       map.addLayer({
-        id: BW_SUBREGION_SELECTED_LAYER_ID,
+        id: SUBREGION_SELECTED_LAYER_ID,
         type: "line",
-        source: BW_SUBREGION_SOURCE_ID,
+        source: SUBREGION_SOURCE_ID,
         paint: {
           "line-color": "#111f1a",
           "line-width": [
@@ -524,15 +652,34 @@ export default function MapView({
       });
 
       map.addLayer({
-        id: BW_SUBREGION_OUTLINE_LAYER_ID,
+        id: SUBREGION_OUTLINE_LAYER_ID,
         type: "line",
-        source: BW_SUBREGION_SOURCE_ID,
+        source: SUBREGION_SOURCE_ID,
         paint: {
           "line-color": "#ffffff",
           "line-width": 1.6,
         },
         layout: {
           visibility: "none",
+        },
+      });
+
+      map.addLayer({
+        id: SUBREGION_LABEL_LAYER_ID,
+        type: "symbol",
+        source: SUBREGION_SOURCE_ID,
+        layout: {
+          "text-field": ["get", "sub_region_id"],
+          "text-size": 12,
+          "text-font": ["Open Sans Semibold", "Arial Unicode MS Bold"],
+          "text-allow-overlap": false,
+          "text-padding": 4,
+          visibility: "none",
+        },
+        paint: {
+          "text-color": "#10241c",
+          "text-halo-color": "#ffffff",
+          "text-halo-width": 1.4,
         },
       });
 
@@ -543,12 +690,14 @@ export default function MapView({
       map.on("mousemove", STATE_FILL_LAYER_ID, handleStateMove);
       map.on("mouseenter", STATE_FILL_LAYER_ID, handleMouseEnter);
       map.on("mouseleave", STATE_FILL_LAYER_ID, handleStateLeave);
-      map.on("click", BW_SUBREGION_FILL_LAYER_ID, handleSubRegionClick);
-      map.on("mousemove", BW_SUBREGION_FILL_LAYER_ID, handleSubRegionMove);
-      map.on("mouseenter", BW_SUBREGION_FILL_LAYER_ID, handleMouseEnter);
-      map.on("mouseleave", BW_SUBREGION_FILL_LAYER_ID, handleSubRegionLeave);
+      map.on("click", SUBREGION_FILL_LAYER_ID, handleSubRegionClick);
+      map.on("mousemove", SUBREGION_FILL_LAYER_ID, handleSubRegionMove);
+      map.on("mouseenter", SUBREGION_FILL_LAYER_ID, handleMouseEnter);
+      map.on("mouseleave", SUBREGION_FILL_LAYER_ID, handleSubRegionLeave);
 
       loadedRef.current = true;
+      setSubregionSourceData(map, subregionsGeoJsonRef.current);
+      setSubregionAvailabilityFocus(map, availabilityFocusRef.current);
       setMapForLevel(map, levelRef.current);
       resizeTimeoutRef.current = window.setTimeout(() => {
         map.resize();
@@ -572,8 +721,59 @@ export default function MapView({
       return;
     }
 
+    if (level !== "bw-subregions") {
+      setSubregionSourceData(map, emptySubregionCollection);
+      hoveredSubRegionIdRef.current = null;
+      selectedSubRegionIdRef.current = null;
+      onSubRegionHoverRef.current(null);
+    }
+
     setMapForLevel(map, level);
   }, [level]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+
+    if (!map || !loadedRef.current) {
+      return;
+    }
+
+    setSubregionSourceData(map, subregionsGeoJson);
+    setSubregionAvailabilityFocus(map, availabilityFocusRef.current);
+
+    if (levelRef.current === "bw-subregions" && subregionsGeoJson.features.length > 0) {
+      fitToSubregionData(map, subregionsGeoJson);
+    }
+  }, [subregionsGeoJson]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+
+    if (!map || !loadedRef.current) {
+      return;
+    }
+
+    setSubregionAvailabilityFocus(map, availabilityFocus);
+  }, [availabilityFocus]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+
+    if (!map || !loadedRef.current) {
+      return;
+    }
+
+    if (hoveredSubRegionIdRef.current === hoveredSubRegionId) {
+      return;
+    }
+
+    setSubregionHoverState(
+      map,
+      hoveredSubRegionIdRef.current,
+      hoveredSubRegionId
+    );
+    hoveredSubRegionIdRef.current = hoveredSubRegionId;
+  }, [hoveredSubRegionId]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -581,7 +781,7 @@ export default function MapView({
     if (
       !map ||
       !loadedRef.current ||
-      !map.getLayer(BW_SUBREGION_SELECTED_LAYER_ID)
+      !map.getLayer(SUBREGION_SELECTED_LAYER_ID)
     ) {
       return;
     }
@@ -593,7 +793,7 @@ export default function MapView({
     if (selectedSubRegionIdRef.current) {
       map.setFeatureState(
         {
-          source: BW_SUBREGION_SOURCE_ID,
+          source: SUBREGION_SOURCE_ID,
           id: selectedSubRegionIdRef.current,
         },
         { selected: false }
@@ -605,7 +805,7 @@ export default function MapView({
     if (selectedSubRegionId) {
       map.setFeatureState(
         {
-          source: BW_SUBREGION_SOURCE_ID,
+          source: SUBREGION_SOURCE_ID,
           id: selectedSubRegionId,
         },
         { selected: true }

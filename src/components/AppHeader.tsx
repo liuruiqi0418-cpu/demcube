@@ -5,7 +5,7 @@ export default function AppHeader() {
         <p className="eyebrow">demcube MVP</p>
         <h1>Hierarchical DEM Management</h1>
       </div>
-      <p className="header-note">Mock frontend prototype</p>
+      <p className="header-note">PostgreSQL-backed MapLibre prototype</p>
     </header>
   );
 }
