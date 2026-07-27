@@ -2,7 +2,6 @@ import { memo, useMemo, useState } from "react";
 import type {
   AvailabilityFocus,
   DatabaseSubregionFeature,
-  DatabaseTemporalStackId,
   SubregionLoadStatus,
 } from "../types/dem";
 
@@ -17,7 +16,7 @@ interface SubregionRelationshipGraphProps {
   onHoverSubRegion: (subRegionId: string | null) => void;
 }
 
-interface GraphPoint {
+interface Point {
   x: number;
   y: number;
 }
@@ -30,34 +29,34 @@ interface BoundingBox {
 }
 
 interface Segment {
-  start: GraphPoint;
-  end: GraphPoint;
+  start: Point;
+  end: Point;
 }
 
-interface LayerLayout {
-  top: number;
-  height: number;
-  nodeY: number;
-  className: string;
-  label: string;
-}
-
-interface GraphConfig {
-  width: number;
-  height: number;
-  left: number;
-  bandWidth: number;
-  layers: Record<DatabaseTemporalStackId, LayerLayout>;
-}
-
-interface GraphNode {
+interface RawNode {
   id: string;
-  label: string;
-  temporalStackId: DatabaseTemporalStackId;
+  temporalStackId: string;
   tileCount: number;
-  screen: GraphPoint;
+  eventCount: number;
+  eventLabels: string[];
   bbox: BoundingBox;
   segments: Segment[];
+}
+
+interface GraphNode extends RawNode {
+  label: string;
+  screen: Point;
+}
+
+interface GraphLayer {
+  id: string;
+  label: string;
+  title: string;
+  eventCount: number;
+  top: number;
+  height: number;
+  className: string;
+  nodes: GraphNode[];
 }
 
 interface GraphEdge {
@@ -69,90 +68,26 @@ interface GraphEdge {
 }
 
 interface GraphModel {
-  nodes: GraphNode[];
+  width: number;
+  height: number;
+  layers: GraphLayer[];
   edges: GraphEdge[];
-  sameStateEdges: GraphEdge[];
-  crossStateEdges: GraphEdge[];
-  sameStateEdgesByLayer: Map<DatabaseTemporalStackId, GraphEdge[]>;
 }
 
-type RawGraphNode = Omit<GraphNode, "screen">;
-type RawGraphEdge = Omit<GraphEdge, "source" | "target" | "path"> & {
+type RawEdge = {
+  id: string;
   sourceId: string;
   targetId: string;
+  sameState: boolean;
 };
 
-const graphLayerOrder: DatabaseTemporalStackId[] = [
-  "ALS1_ALS2_ALS3",
-  "ALS1_ALS2",
-];
 const adjacencyTolerance = 0.00018;
-const nodeWidth = 76;
+const nodeWidth = 64;
 const nodeHeight = 30;
-
-const compactConfig: GraphConfig = {
-  width: 520,
-  height: 340,
-  left: 38,
-  bandWidth: 444,
-  layers: {
-    ALS1_ALS2_ALS3: {
-      top: 38,
-      height: 106,
-      nodeY: 104,
-      className: "signature-111",
-      label: "ALS1 + ALS2 + ALS3",
-    },
-    ALS1_ALS2: {
-      top: 168,
-      height: 106,
-      nodeY: 234,
-      className: "signature-110",
-      label: "ALS1 + ALS2",
-    },
-  },
-};
-
-const expandedConfig: GraphConfig = {
-  width: 520,
-  height: 470,
-  left: 34,
-  bandWidth: 452,
-  layers: {
-    ALS1_ALS2_ALS3: {
-      top: 52,
-      height: 142,
-      nodeY: 136,
-      className: "signature-111",
-      label: "ALS1 + ALS2 + ALS3",
-    },
-    ALS1_ALS2: {
-      top: 226,
-      height: 142,
-      nodeY: 310,
-      className: "signature-110",
-      label: "ALS1 + ALS2",
-    },
-  },
-};
-
-function formatTemporalStack(temporalStackId: DatabaseTemporalStackId) {
-  return temporalStackId.replaceAll("_", " + ");
-}
-
-function abbreviateTemporalStack(temporalStackId: DatabaseTemporalStackId) {
-  return temporalStackId === "ALS1_ALS2_ALS3" ? "S123" : "S12";
-}
-
-function getShortSubregionLabel(
-  subRegionId: string,
-  temporalStackId: DatabaseTemporalStackId
-) {
-  const match = subRegionId.match(/R0*(\d+)$/);
-  const regionNumber = match?.[1].padStart(3, "0") ?? subRegionId;
-
-  return `${abbreviateTemporalStack(temporalStackId)}-R${regionNumber}`;
-}
+const nodesPerRow = 6;
+const graphWidth = 520;
+const graphLeft = 34;
+const graphBandWidth = 452;
 
 function isPoint(value: unknown): value is [number, number] {
   return (
@@ -163,7 +98,7 @@ function isPoint(value: unknown): value is [number, number] {
   );
 }
 
-function collectPoints(value: unknown, points: GraphPoint[]) {
+function collectPoints(value: unknown, points: Point[]) {
   if (!Array.isArray(value)) {
     return;
   }
@@ -190,14 +125,13 @@ function collectRingSegments(value: unknown, segments: Segment[]) {
         end: ring[index],
       });
     }
-
     return;
   }
 
   value.forEach((child) => collectRingSegments(child, segments));
 }
 
-function getBoundingBox(points: GraphPoint[]): BoundingBox {
+function getBoundingBox(points: Point[]): BoundingBox {
   return points.reduce(
     (bbox, point) => ({
       minX: Math.min(bbox.minX, point.x),
@@ -214,6 +148,14 @@ function getBoundingBox(points: GraphPoint[]): BoundingBox {
   );
 }
 
+function bboxCenterX(node: RawNode) {
+  return (node.bbox.minX + node.bbox.maxX) / 2;
+}
+
+function bboxCenterY(node: RawNode) {
+  return (node.bbox.minY + node.bbox.maxY) / 2;
+}
+
 function bboxDistance(left: BoundingBox, right: BoundingBox) {
   const gapX = Math.max(0, right.minX - left.maxX, left.minX - right.maxX);
   const gapY = Math.max(0, right.minY - left.maxY, left.minY - right.maxY);
@@ -221,11 +163,11 @@ function bboxDistance(left: BoundingBox, right: BoundingBox) {
   return Math.hypot(gapX, gapY);
 }
 
-function squaredDistance(left: GraphPoint, right: GraphPoint) {
+function squaredDistance(left: Point, right: Point) {
   return (left.x - right.x) ** 2 + (left.y - right.y) ** 2;
 }
 
-function pointToSegmentDistanceSquared(point: GraphPoint, segment: Segment) {
+function pointToSegmentDistanceSquared(point: Point, segment: Segment) {
   const vectorX = segment.end.x - segment.start.x;
   const vectorY = segment.end.y - segment.start.y;
   const lengthSquared = vectorX ** 2 + vectorY ** 2;
@@ -243,15 +185,14 @@ function pointToSegmentDistanceSquared(point: GraphPoint, segment: Segment) {
         lengthSquared
     )
   );
-  const projectedPoint = {
+
+  return squaredDistance(point, {
     x: segment.start.x + projection * vectorX,
     y: segment.start.y + projection * vectorY,
-  };
-
-  return squaredDistance(point, projectedPoint);
+  });
 }
 
-function orientation(a: GraphPoint, b: GraphPoint, c: GraphPoint) {
+function orientation(a: Point, b: Point, c: Point) {
   return (b.y - a.y) * (c.x - b.x) - (b.x - a.x) * (c.y - b.y);
 }
 
@@ -277,7 +218,7 @@ function segmentDistanceSquared(left: Segment, right: Segment) {
   );
 }
 
-function nodesAreAdjacent(left: RawGraphNode, right: RawGraphNode) {
+function nodesAreAdjacent(left: RawNode, right: RawNode) {
   if (bboxDistance(left.bbox, right.bbox) > adjacencyTolerance) {
     return false;
   }
@@ -295,22 +236,21 @@ function nodesAreAdjacent(left: RawGraphNode, right: RawGraphNode) {
 function getRawNodes(subregions: DatabaseSubregionFeature[]) {
   return subregions
     .map((feature) => {
-      const points: GraphPoint[] = [];
+      const points: Point[] = [];
       const segments: Segment[] = [];
-      const temporalStackId = feature.properties
-        .temporal_stack_id as DatabaseTemporalStackId;
 
       collectPoints(feature.geometry.coordinates, points);
       collectRingSegments(feature.geometry.coordinates, segments);
 
       return {
         id: feature.properties.sub_region_id,
-        label: getShortSubregionLabel(
-          feature.properties.sub_region_id,
-          temporalStackId
-        ),
-        temporalStackId,
+        temporalStackId: feature.properties.temporal_stack_id,
         tileCount: feature.properties.tile_count,
+        eventCount:
+          feature.properties.event_count ??
+          feature.properties.event_labels?.length ??
+          feature.properties.temporal_stack_id.split("_").length,
+        eventLabels: feature.properties.event_labels ?? [],
         bbox: getBoundingBox(points),
         segments,
       };
@@ -318,8 +258,8 @@ function getRawNodes(subregions: DatabaseSubregionFeature[]) {
     .sort((left, right) => left.id.localeCompare(right.id));
 }
 
-function getRawEdges(nodes: RawGraphNode[]) {
-  const edges: RawGraphEdge[] = [];
+function getRawEdges(nodes: RawNode[]) {
+  const edges: RawEdge[] = [];
 
   nodes.forEach((source, sourceIndex) => {
     nodes.slice(sourceIndex + 1).forEach((target) => {
@@ -339,195 +279,31 @@ function getRawEdges(nodes: RawGraphNode[]) {
   return edges;
 }
 
-function getLayerNodes(
-  nodes: RawGraphNode[],
-  temporalStackId: DatabaseTemporalStackId
-) {
-  return nodes.filter((node) => node.temporalStackId === temporalStackId);
-}
-
-function getSameStateNeighbors(
-  node: RawGraphNode,
-  layerNodes: RawGraphNode[],
-  edges: RawGraphEdge[]
-) {
-  const layerNodeIds = new Set(layerNodes.map((layerNode) => layerNode.id));
-
-  return edges
-    .filter(
-      (edge) =>
-        edge.sameState &&
-        (edge.sourceId === node.id || edge.targetId === node.id)
-    )
-    .map((edge) => (edge.sourceId === node.id ? edge.targetId : edge.sourceId))
-    .filter((nodeId) => layerNodeIds.has(nodeId))
-    .sort((left, right) => left.localeCompare(right));
-}
-
-function getLayerComponents(
-  layerNodes: RawGraphNode[],
-  edges: RawGraphEdge[]
-) {
-  const remaining = new Set(layerNodes.map((node) => node.id));
-  const nodeById = new Map(layerNodes.map((node) => [node.id, node]));
-  const components: RawGraphNode[][] = [];
-
-  [...remaining].sort((left, right) => left.localeCompare(right)).forEach((id) => {
-    if (!remaining.has(id)) {
-      return;
-    }
-
-    const component: RawGraphNode[] = [];
-    const queue = [id];
-
-    remaining.delete(id);
-
-    while (queue.length > 0) {
-      const nextId = queue.shift();
-      const node = nextId ? nodeById.get(nextId) : null;
-
-      if (!node) {
-        continue;
-      }
-
-      component.push(node);
-
-      getSameStateNeighbors(node, layerNodes, edges).forEach((neighborId) => {
-        if (!remaining.has(neighborId)) {
-          return;
-        }
-
-        remaining.delete(neighborId);
-        queue.push(neighborId);
-      });
-    }
-
-    components.push(
-      component.sort((left, right) => left.id.localeCompare(right.id))
-    );
-  });
-
-  return components.sort((left, right) => left[0].id.localeCompare(right[0].id));
-}
-
-function orderLayerByComponents(
-  layerNodes: RawGraphNode[],
-  edges: RawGraphEdge[]
-) {
-  return getLayerComponents(layerNodes, edges).flat();
-}
-
-function getCrossNeighbors(nodeId: string, edges: RawGraphEdge[]) {
-  return edges
-    .filter(
-      (edge) =>
-        !edge.sameState && (edge.sourceId === nodeId || edge.targetId === nodeId)
-    )
-    .map((edge) => (edge.sourceId === nodeId ? edge.targetId : edge.sourceId));
-}
-
-function getCrossNeighborScore(
-  component: RawGraphNode[],
-  otherIndex: Map<string, number>,
-  edges: RawGraphEdge[]
-) {
-  const neighborIndexes = component.flatMap((node) =>
-    getCrossNeighbors(node.id, edges)
-      .map((id) => otherIndex.get(id))
-      .filter((index): index is number => index !== undefined)
-  );
-
-  return neighborIndexes.length > 0
-    ? neighborIndexes.reduce((sum, index) => sum + index, 0) /
-        neighborIndexes.length
-    : Number.POSITIVE_INFINITY;
-}
-
-function sortLayerByBarycenter(
-  layerNodes: RawGraphNode[],
-  otherLayerOrder: RawGraphNode[],
-  edges: RawGraphEdge[]
-) {
-  const otherIndex = new Map(
-    otherLayerOrder.map((node, index) => [node.id, index])
-  );
-  const components = getLayerComponents(layerNodes, edges);
-
-  return components
-    .sort((left, right) => {
-      const leftScore = getCrossNeighborScore(left, otherIndex, edges);
-      const rightScore = getCrossNeighborScore(right, otherIndex, edges);
-
-      return leftScore === rightScore
-        ? left[0].id.localeCompare(right[0].id)
-        : leftScore - rightScore;
-    })
-    .flat();
-}
-
-function getLayerOrders(nodes: RawGraphNode[], edges: RawGraphEdge[]) {
-  const orders = new Map<DatabaseTemporalStackId, RawGraphNode[]>();
-
-  graphLayerOrder.forEach((temporalStackId) => {
-    orders.set(
-      temporalStackId,
-      orderLayerByComponents(getLayerNodes(nodes, temporalStackId), edges)
-    );
-  });
-
-  for (let iteration = 0; iteration < 5; iteration += 1) {
-    const topOrder = orders.get("ALS1_ALS2_ALS3") ?? [];
-    const bottomOrder = orders.get("ALS1_ALS2") ?? [];
-
-    orders.set(
-      "ALS1_ALS2_ALS3",
-      sortLayerByBarycenter(topOrder, bottomOrder, edges)
-    );
-    orders.set(
-      "ALS1_ALS2",
-      sortLayerByBarycenter(
-        orders.get("ALS1_ALS2") ?? [],
-        orders.get("ALS1_ALS2_ALS3") ?? [],
-        edges
-      )
-    );
+function formatLayerTitle(node: RawNode) {
+  if (node.eventLabels.length === 0) {
+    return node.temporalStackId.replaceAll("__", " + ").replaceAll("_", " + ");
   }
 
-  return orders;
+  if (node.eventLabels.length <= 3) {
+    return node.eventLabels.join(" + ");
+  }
+
+  return `${node.eventLabels.length} coverage events`;
 }
 
-function assignNodePositions(
-  nodes: RawGraphNode[],
-  edges: RawGraphEdge[],
-  config: GraphConfig
-) {
-  const positionedNodes: GraphNode[] = [];
-  const orders = getLayerOrders(nodes, edges);
+function getShortLabel(node: RawNode) {
+  const srMatch = node.id.match(/SR0*(\d+)$/);
+  const rMatch = node.id.match(/R0*(\d+)$/);
+  const regionNumber = srMatch?.[1] ?? rMatch?.[1] ?? node.id.slice(-4);
 
-  graphLayerOrder.forEach((temporalStackId) => {
-    const layerNodes = orders.get(temporalStackId) ?? [];
-    const layer = config.layers[temporalStackId];
-    const availableWidth = config.bandWidth - 112;
-    const startX = config.left + 56;
-    const step =
-      layerNodes.length > 1 ? availableWidth / (layerNodes.length - 1) : 0;
-    const soloOffset = layerNodes.length === 1 ? availableWidth / 2 : 0;
+  if (node.temporalStackId.startsWith("ALS")) {
+    return `${node.temporalStackId === "ALS1_ALS2_ALS3" ? "S123" : "S12"}-R${regionNumber.padStart(3, "0")}`;
+  }
 
-    layerNodes.forEach((node, index) => {
-      positionedNodes.push({
-        ...node,
-        screen: {
-          x: startX + soloOffset + step * index,
-          y: layer.nodeY,
-        },
-      });
-    });
-  });
-
-  return positionedNodes;
+  return `E${node.eventCount}-SR${regionNumber.padStart(3, "0")}`;
 }
 
-function nodeBoundaryPoint(source: GraphPoint, target: GraphPoint) {
+function nodeBoundaryPoint(source: Point, target: Point) {
   const dx = target.x - source.x;
   const dy = target.y - source.y;
   const length = Math.max(Math.hypot(dx, dy), 0.000001);
@@ -550,7 +326,7 @@ function edgePath(source: GraphNode, target: GraphNode, edgeIndex: number) {
   }
 
   const direction = edgeIndex % 2 === 0 ? 1 : -1;
-  const curve = 18 + (edgeIndex % 3) * 5;
+  const curve = 16 + (edgeIndex % 3) * 4;
   const control = {
     x: (start.x + end.x) / 2 + direction * curve,
     y: (start.y + end.y) / 2,
@@ -559,17 +335,94 @@ function edgePath(source: GraphNode, target: GraphNode, edgeIndex: number) {
   return `M ${start.x} ${start.y} Q ${control.x} ${control.y} ${end.x} ${end.y}`;
 }
 
-function buildGraphModel(
-  subregions: DatabaseSubregionFeature[],
-  config: GraphConfig
-): GraphModel {
+function layerBandPath(layer: GraphLayer) {
+  const left = graphLeft;
+  const right = graphLeft + graphBandWidth;
+  const top = layer.top;
+  const bottom = layer.top + layer.height;
+
+  return `M ${left} ${top} H ${right} L ${right + 12} ${bottom} H ${
+    left + 12
+  } Z`;
+}
+
+function buildGraphModel(subregions: DatabaseSubregionFeature[], expanded: boolean) {
   const rawNodes = getRawNodes(subregions);
   const rawEdges = getRawEdges(rawNodes);
-  const nodes = assignNodePositions(rawNodes, rawEdges, config);
-  const nodeById = new Map(nodes.map((node) => [node.id, node]));
+  const layerIds = [...new Set(rawNodes.map((node) => node.temporalStackId))]
+    .map((id) => ({
+      id,
+      sample: rawNodes.find((node) => node.temporalStackId === id),
+    }))
+    .sort((left, right) => {
+      const eventDiff =
+        (right.sample?.eventCount ?? 0) - (left.sample?.eventCount ?? 0);
+
+      return eventDiff === 0 ? left.id.localeCompare(right.id) : eventDiff;
+    });
+  const nodesById = new Map<string, GraphNode>();
+  const layers: GraphLayer[] = [];
+  let cursorY = 36;
+
+  layerIds.forEach((layerEntry, layerIndex) => {
+    const layerRawNodes = rawNodes
+      .filter((node) => node.temporalStackId === layerEntry.id)
+      .sort((left, right) => {
+        const yDiff = bboxCenterY(right) - bboxCenterY(left);
+        return Math.abs(yDiff) > 0.000001
+          ? yDiff
+          : bboxCenterX(left) - bboxCenterX(right);
+      });
+    const rows = Math.max(1, Math.ceil(layerRawNodes.length / nodesPerRow));
+    const rowHeight = expanded ? 46 : 40;
+    const layerHeight = 58 + rows * rowHeight;
+    const className =
+      (layerEntry.sample?.eventCount ?? 0) >= 3
+        ? "signature-111"
+        : "signature-110";
+    const layerNodes = layerRawNodes.map((node, index) => {
+      const row = Math.floor(index / nodesPerRow);
+      const col = index % nodesPerRow;
+      const rowItems = Math.min(
+        nodesPerRow,
+        layerRawNodes.length - row * nodesPerRow
+      );
+      const availableWidth = graphBandWidth - 92;
+      const step = rowItems > 1 ? availableWidth / (rowItems - 1) : 0;
+      const soloOffset = rowItems === 1 ? availableWidth / 2 : 0;
+      const graphNode = {
+        ...node,
+        label: getShortLabel(node),
+        screen: {
+          x: graphLeft + 46 + soloOffset + step * col,
+          y: cursorY + 44 + row * rowHeight,
+        },
+      };
+
+      nodesById.set(graphNode.id, graphNode);
+      return graphNode;
+    });
+
+    layers.push({
+      id: layerEntry.id,
+      label: formatLayerTitle(layerEntry.sample ?? layerRawNodes[0]),
+      title: layerEntry.id,
+      eventCount: layerEntry.sample?.eventCount ?? 0,
+      top: cursorY,
+      height: layerHeight,
+      className,
+      nodes: layerNodes,
+    });
+    cursorY += layerHeight + (expanded ? 28 : 20);
+
+    if (layerIndex === layerIds.length - 1) {
+      cursorY += 46;
+    }
+  });
+
   const edges = rawEdges.flatMap((rawEdge, index) => {
-    const source = nodeById.get(rawEdge.sourceId);
-    const target = nodeById.get(rawEdge.targetId);
+    const source = nodesById.get(rawEdge.sourceId);
+    const target = nodesById.get(rawEdge.targetId);
 
     if (!source || !target) {
       return [];
@@ -585,26 +438,13 @@ function buildGraphModel(
       },
     ];
   });
-  const sameStateEdges = edges.filter((edge) => edge.sameState);
-  const crossStateEdges = edges.filter((edge) => !edge.sameState);
-  const sameStateEdgesByLayer = new Map<DatabaseTemporalStackId, GraphEdge[]>();
-
-  graphLayerOrder.forEach((temporalStackId) => {
-    sameStateEdgesByLayer.set(
-      temporalStackId,
-      sameStateEdges.filter(
-        (edge) => edge.source.temporalStackId === temporalStackId
-      )
-    );
-  });
 
   return {
-    nodes,
+    width: graphWidth,
+    height: Math.max(cursorY, 320),
+    layers,
     edges,
-    sameStateEdges,
-    crossStateEdges,
-    sameStateEdgesByLayer,
-  };
+  } satisfies GraphModel;
 }
 
 function nodeIsDimmed(node: GraphNode, availabilityFocus: AvailabilityFocus) {
@@ -618,37 +458,24 @@ function edgeIsDimmed(edge: GraphEdge, availabilityFocus: AvailabilityFocus) {
   );
 }
 
-function layerBandPath(layer: LayerLayout, config: GraphConfig) {
-  const left = config.left;
-  const right = config.left + config.bandWidth;
-  const top = layer.top;
-  const bottom = layer.top + layer.height;
-
-  return `M ${left} ${top} H ${right} L ${right + 14} ${bottom} H ${
-    left + 14
-  } Z`;
-}
-
-function RelationshipGraphContent({
+function GraphContent({
   status,
   error,
   model,
-  config,
-  expanded,
   selectedSubRegionId,
   hoveredSubRegionId,
   availabilityFocus,
+  expanded,
   onSelectSubRegion,
   onHoverSubRegion,
 }: {
   status: SubregionLoadStatus;
   error: string | null;
   model: GraphModel;
-  config: GraphConfig;
-  expanded: boolean;
   selectedSubRegionId: string | null;
   hoveredSubRegionId: string | null;
   availabilityFocus: AvailabilityFocus;
+  expanded: boolean;
   onSelectSubRegion: (subRegionId: string) => void;
   onHoverSubRegion: (subRegionId: string | null) => void;
 }) {
@@ -664,40 +491,39 @@ function RelationshipGraphContent({
     );
   }
 
-  if (model.nodes.length === 0) {
+  if (model.layers.length === 0) {
     return <div className="graph-empty-state">No graph nodes returned.</div>;
   }
 
   return (
     <svg
       className={`relationship-graph-topology${expanded ? " expanded" : ""}`}
-      viewBox={`0 0 ${config.width} ${config.height}`}
+      viewBox={`0 0 ${model.width} ${model.height}`}
       role="img"
       aria-label="Layered topological sub-region relationship graph"
     >
-      {graphLayerOrder.map((temporalStackId) => {
-        const layer = config.layers[temporalStackId];
-        const isDimmed =
-          availabilityFocus !== "all" && availabilityFocus !== temporalStackId;
-        const hasSameStateEdges =
-          (model.sameStateEdgesByLayer.get(temporalStackId)?.length ?? 0) > 0;
+      {model.layers.map((layer) => {
+        const hasSameStateEdges = model.edges.some(
+          (edge) => edge.sameState && edge.source.temporalStackId === layer.id
+        );
+        const isDimmed = availabilityFocus !== "all" && availabilityFocus !== layer.id;
 
         return (
           <g
-            key={temporalStackId}
+            key={layer.id}
             className={`graph-layer-band ${layer.className}${
               isDimmed ? " dimmed" : ""
             }`}
           >
-            <path className="graph-layer-shelf" d={layerBandPath(layer, config)} />
-            <text className="graph-layer-title" x={config.left + 18} y={layer.top + 24}>
+            <path className="graph-layer-shelf" d={layerBandPath(layer)} />
+            <text className="graph-layer-title" x={graphLeft + 16} y={layer.top + 23}>
               {layer.label}
             </text>
             {!hasSameStateEdges ? (
               <text
                 className="graph-layer-note"
-                x={config.left + 18}
-                y={layer.top + layer.height - 14}
+                x={graphLeft + 16}
+                y={layer.top + layer.height - 12}
               >
                 No same-state adjacency in this layer.
               </text>
@@ -717,73 +543,71 @@ function RelationshipGraphContent({
         ))}
       </g>
       <g className="graph-network-nodes">
-        {model.nodes.map((node) => {
-          const layer = config.layers[node.temporalStackId];
-          const isSelected = selectedSubRegionId === node.id;
-          const isHovered = hoveredSubRegionId === node.id;
-          const isDimmed = nodeIsDimmed(node, availabilityFocus);
+        {model.layers.flatMap((layer) =>
+          layer.nodes.map((node) => {
+            const isSelected = selectedSubRegionId === node.id;
+            const isHovered = hoveredSubRegionId === node.id;
+            const isDimmed = nodeIsDimmed(node, availabilityFocus);
 
-          return (
-            <g
-              key={node.id}
-              className={`graph-node-group graph-network-node ${layer.className}${
-                isSelected ? " selected" : ""
-              }${isHovered ? " hovered" : ""}${isDimmed ? " dimmed" : ""}`}
-              role="button"
-              tabIndex={0}
-              onClick={() => onSelectSubRegion(node.id)}
-              onMouseEnter={() => onHoverSubRegion(node.id)}
-              onMouseLeave={() => onHoverSubRegion(null)}
-              onFocus={() => onHoverSubRegion(node.id)}
-              onBlur={() => onHoverSubRegion(null)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
-                  onSelectSubRegion(node.id);
-                }
-              }}
-            >
-              <title>
-                {node.id} | {formatTemporalStack(node.temporalStackId)} |{" "}
-                {node.tileCount} tiles
-              </title>
-              <rect
-                className="graph-node-card"
-                x={node.screen.x - nodeWidth / 2}
-                y={node.screen.y - nodeHeight / 2}
-                width={nodeWidth}
-                height={nodeHeight}
-                rx={8}
-              />
-              <text
-                className="graph-node-label"
-                x={node.screen.x}
-                y={node.screen.y - 2}
-                textAnchor="middle"
+            return (
+              <g
+                key={node.id}
+                className={`graph-node-group graph-network-node ${
+                  layer.className
+                }${isSelected ? " selected" : ""}${
+                  isHovered ? " hovered" : ""
+                }${isDimmed ? " dimmed" : ""}`}
+                role="button"
+                tabIndex={0}
+                onClick={() => onSelectSubRegion(node.id)}
+                onMouseEnter={() => onHoverSubRegion(node.id)}
+                onMouseLeave={() => onHoverSubRegion(null)}
+                onFocus={() => onHoverSubRegion(node.id)}
+                onBlur={() => onHoverSubRegion(null)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    onSelectSubRegion(node.id);
+                  }
+                }}
               >
-                {node.label}
-              </text>
-              <text
-                className="graph-node-meta"
-                x={node.screen.x}
-                y={node.screen.y + 11}
-                textAnchor="middle"
-              >
-                {node.tileCount} tiles
-              </text>
-            </g>
-          );
-        })}
+                <title>
+                  {node.id} | {layer.title} | {node.tileCount} tiles
+                </title>
+                <rect
+                  className="graph-node-card"
+                  x={node.screen.x - nodeWidth / 2}
+                  y={node.screen.y - nodeHeight / 2}
+                  width={nodeWidth}
+                  height={nodeHeight}
+                  rx={8}
+                />
+                <text
+                  className="graph-node-label"
+                  x={node.screen.x}
+                  y={node.screen.y - 2}
+                  textAnchor="middle"
+                >
+                  {node.label}
+                </text>
+                <text
+                  className="graph-node-meta"
+                  x={node.screen.x}
+                  y={node.screen.y + 11}
+                  textAnchor="middle"
+                >
+                  {node.tileCount} tiles
+                </text>
+              </g>
+            );
+          })
+        )}
       </g>
       <g className="graph-legend-svg">
-        <circle className="legend-dot signature-111" cx={44} cy={config.height - 34} r={5} />
-        <text x={56} y={config.height - 30}>S123</text>
-        <circle className="legend-dot signature-110" cx={104} cy={config.height - 34} r={5} />
-        <text x={116} y={config.height - 30}>S12</text>
-        <line className="graph-edge same-state legend-sample" x1={170} y1={config.height - 34} x2={204} y2={config.height - 34} />
-        <text x={212} y={config.height - 30}>same-state</text>
-        <line className="graph-edge cross-state legend-sample" x1={314} y1={config.height - 34} x2={348} y2={config.height - 34} />
-        <text x={356} y={config.height - 30}>cross-state</text>
+        <line className="graph-edge same-state legend-sample" x1={44} y1={model.height - 34} x2={78} y2={model.height - 34} />
+        <text x={86} y={model.height - 30}>same-state</text>
+        <line className="graph-edge cross-state legend-sample" x1={196} y1={model.height - 34} x2={230} y2={model.height - 34} />
+        <text x={238} y={model.height - 30}>cross-state</text>
       </g>
     </svg>
   );
@@ -800,10 +624,9 @@ function SubregionRelationshipGraph({
   onHoverSubRegion,
 }: SubregionRelationshipGraphProps) {
   const [expanded, setExpanded] = useState(false);
-  const config = expanded ? expandedConfig : compactConfig;
   const model = useMemo(
-    () => buildGraphModel(subregions, config),
-    [config, subregions]
+    () => buildGraphModel(subregions, expanded),
+    [expanded, subregions]
   );
   const modelType = subregions[0]?.properties.model_type ?? "Selected model";
 
@@ -828,15 +651,14 @@ function SubregionRelationshipGraph({
           {expanded ? "Compact" : "Expand"}
         </button>
       </div>
-      <RelationshipGraphContent
+      <GraphContent
         status={status}
         error={error}
         model={model}
-        config={config}
-        expanded={expanded}
         selectedSubRegionId={selectedSubRegionId}
         hoveredSubRegionId={hoveredSubRegionId}
         availabilityFocus={availabilityFocus}
+        expanded={expanded}
         onSelectSubRegion={onSelectSubRegion}
         onHoverSubRegion={onHoverSubRegion}
       />

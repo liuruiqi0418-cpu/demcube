@@ -1,7 +1,10 @@
 export type HierarchyLevel =
   | "country"
   | "germany-states"
-  | "bw-subregions";
+  | "bw-subregions"
+  | "leeds-subregions";
+
+export type AreaId = "baden_wuerttemberg" | "leeds";
 
 export interface Country {
   id: string;
@@ -49,22 +52,59 @@ export type SubRegionHover = SubRegion;
 export type SubregionLoadStatus = "idle" | "loading" | "success" | "empty" | "error";
 export type DatasetLoadStatus = "idle" | "loading" | "success" | "empty" | "error";
 export type DatabaseModelType = "DTM" | "DSM";
-export type DatabaseTemporalStackId = "ALS1_ALS2" | "ALS1_ALS2_ALS3";
+export type DatabaseTemporalStackId = string;
 export type AvailabilityFocus = "all" | DatabaseTemporalStackId;
-export type SubregionViewMode = "map" | "sparse-cube";
+export type SubregionViewMode = "tile-events" | "subregions" | "sparse-cube";
 export type SparseCubeColorMode =
   | "sub_region_id"
   | "temporal_stack_id"
   | "campaign";
-export type SparseCubeLayerFilter = "all" | "ALS1" | "ALS2" | "ALS3";
+export type SubregionMapColorMode = "sub_region_id" | "temporal_state";
+export type SparseCubeLayerFilter = "all" | string;
+
+export interface TimelineEvent {
+  id: string;
+  label: string;
+  order: number;
+}
+
+export interface AreaConfig {
+  id: AreaId;
+  countryId: string;
+  countryName: string;
+  title: string;
+  shortTitle: string;
+  levelLabel: string;
+  description: string;
+  defaultModelType: DatabaseModelType;
+  modelOptions: DatabaseModelType[];
+  defaultResolutionM?: number;
+  resolutionOptions?: number[];
+  sourceCrs: string;
+  backTarget: "country" | "germany-states";
+}
 
 export interface DatabaseSubregionProperties {
   sub_region_id: string;
   coverage_version: string;
+  country_code?: string;
+  region_code?: string;
+  area_id?: AreaId;
   model_type: string;
   epoch_set: string;
   temporal_stack_id: string;
   tile_count: number;
+  source_crs?: number;
+  resolution_m?: number | null;
+  event_count?: number;
+  event_labels?: string[];
+  event_orders?: number[];
+  first_event_order?: number;
+  latest_event_order?: number;
+  color_index?: number;
+  state_order?: number;
+  state_label?: string;
+  geometry_sort_area?: number;
 }
 
 export interface DatabaseSubregionFeature {
@@ -80,6 +120,58 @@ export interface DatabaseSubregionFeature {
 export interface DatabaseSubregionFeatureCollection {
   type: "FeatureCollection";
   features: DatabaseSubregionFeature[];
+}
+
+export interface SubregionTileProperties {
+  tile_id: string;
+  source_tile_id?: string | null;
+  sub_region_id: string;
+  model_type: DatabaseModelType;
+  temporal_stack_id: DatabaseTemporalStackId;
+  resolution_m?: number | null;
+  dataset_count: number;
+}
+
+export interface SubregionTileFeature {
+  type: "Feature";
+  id: string;
+  properties: SubregionTileProperties;
+  geometry: {
+    type: "Polygon";
+    coordinates: unknown;
+  };
+}
+
+export interface SubregionTileFeatureCollection {
+  type: "FeatureCollection";
+  features: SubregionTileFeature[];
+}
+
+export interface TileEventProperties {
+  tile_id: string;
+  source_tile_id?: string | null;
+  model_type: DatabaseModelType;
+  campaign: string;
+  campaign_index: number;
+  sub_region_id?: string | null;
+  temporal_stack_id?: DatabaseTemporalStackId | null;
+  resolution_m?: number | null;
+  dataset_count: number;
+}
+
+export interface TileEventFeature {
+  type: "Feature";
+  id: string;
+  properties: TileEventProperties;
+  geometry: {
+    type: "Polygon" | "MultiPolygon";
+    coordinates: unknown;
+  };
+}
+
+export interface TileEventFeatureCollection {
+  type: "FeatureCollection";
+  features: TileEventFeature[];
 }
 
 export interface DatasetLink {
@@ -100,6 +192,30 @@ export interface DatasetSummary {
   campaign: string;
   productName: string;
   count: number;
+}
+
+export interface SubregionLineageNode {
+  id: string;
+  label: string;
+  event_label: string;
+  event_labels: string[];
+  step_index: number;
+  tile_count: number;
+  selected_tile_count: number;
+  is_current: boolean;
+}
+
+export interface SubregionLineageEdge {
+  source: string;
+  target: string;
+  type: "derived_from";
+}
+
+export interface SubregionLineageResponse {
+  sub_region_id: string;
+  area_id: AreaId;
+  nodes: SubregionLineageNode[];
+  edges: SubregionLineageEdge[];
 }
 
 export interface SparseCubeBounds {
@@ -132,16 +248,17 @@ export interface SparseCubeVoxel {
   model_type: DatabaseModelType;
   temporal_stack_id: DatabaseTemporalStackId;
   sub_region_id: string;
-  campaign: "ALS1" | "ALS2" | "ALS3";
+  campaign: string;
   campaign_index: number;
   odc_dataset_id: string;
   odc_product_name: string | null;
 }
 
 export interface SparseCubeResponse {
+  area_id: AreaId;
   model_type: DatabaseModelType;
   coverage_version: string | null;
-  campaigns: Array<"ALS1" | "ALS2" | "ALS3">;
+  campaigns: string[];
   bounds: SparseCubeBounds | null;
   subregions: SparseCubeSubregionSummary[];
   voxels: SparseCubeVoxel[];
@@ -158,4 +275,5 @@ export interface ViewState {
   selectedCountryId?: string;
   selectedStateId?: string;
   selectedSubRegionId?: string;
+  selectedAreaId?: AreaId;
 }

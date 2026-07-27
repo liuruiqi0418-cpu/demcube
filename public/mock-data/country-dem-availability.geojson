@@ -25,6 +25,27 @@
     {
       "type": "Feature",
       "properties": {
+        "id": "GB",
+        "name": "United Kingdom",
+        "hasHighResolutionDEM": true,
+        "symbolRole": "binary_dem_availability"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [-2.4, 52.7],
+            [-0.4, 52.7],
+            [-0.4, 54.7],
+            [-2.4, 54.7],
+            [-2.4, 52.7]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
         "id": "NL",
         "name": "Netherlands",
         "hasHighResolutionDEM": true,

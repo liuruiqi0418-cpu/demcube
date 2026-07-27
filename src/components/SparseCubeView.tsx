@@ -3,7 +3,6 @@ import type { PointerEvent } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type {
-  DatabaseTemporalStackId,
   SparseCubeColorMode,
   SparseCubeLayerFilter,
   SparseCubeResponse,
@@ -32,16 +31,16 @@ interface CubeTransform {
   scaleZ: number;
 }
 
-const campaignColors = {
+const campaignColors: Record<string, string> = {
   ALS1: "#2f80ed",
   ALS2: "#27ae60",
   ALS3: "#d9822b",
-} satisfies Record<SparseCubeVoxel["campaign"], string>;
+};
 
-const temporalStackColors = {
+const temporalStackColors: Record<string, string> = {
   ALS1_ALS2: "#5a9fd8",
   ALS1_ALS2_ALS3: "#2f9e78",
-} satisfies Record<DatabaseTemporalStackId, string>;
+};
 
 const subregionPalette = [
   "#237457",
@@ -64,6 +63,26 @@ function mixWithWhite(color: THREE.Color, amount: number) {
 
 function getCampaignLabel(layerFilter: SparseCubeLayerFilter) {
   return layerFilter === "all" ? "All layers" : layerFilter;
+}
+
+function getCampaignColor(campaign: string) {
+  const palette = [
+    "#2f80ed",
+    "#27ae60",
+    "#d9822b",
+    "#7d65b8",
+    "#b85b75",
+    "#3f7d92",
+    "#b38b2e",
+    "#5b7f3a",
+  ];
+  let hash = 0;
+
+  for (let index = 0; index < campaign.length; index += 1) {
+    hash = (hash + campaign.charCodeAt(index) * (index + 1)) % palette.length;
+  }
+
+  return campaignColors[campaign] ?? palette[hash];
 }
 
 function getVoxelTransform(
@@ -109,11 +128,11 @@ function getVoxelColor(
   subregionColors: Map<string, string>
 ) {
   if (colorMode === "campaign") {
-    return campaignColors[voxel.campaign];
+    return getCampaignColor(voxel.campaign);
   }
 
   if (colorMode === "temporal_stack_id") {
-    return temporalStackColors[voxel.temporal_stack_id];
+    return temporalStackColors[voxel.temporal_stack_id] ?? "#6f8fb7";
   }
 
   return subregionColors.get(voxel.sub_region_id) ?? "#7b8a83";
@@ -457,7 +476,7 @@ export default function SparseCubeView({
           <p className="eyebrow">Sparse Cube View</p>
           <h2>{data?.model_type ?? "Selected model"} tile-campaign cells</h2>
           <p>
-            X/Y use real 1 km tile positions. Z separates ALS campaign order.
+            X/Y use real tile positions. Z separates campaign/event order.
             Missing tile-campaign cells are left empty.
           </p>
         </div>
@@ -484,9 +503,11 @@ export default function SparseCubeView({
               }
             >
               <option value="all">Show all layers</option>
-              <option value="ALS1">ALS1</option>
-              <option value="ALS2">ALS2</option>
-              <option value="ALS3">ALS3</option>
+              {data?.campaigns.map((campaign) => (
+                <option key={campaign} value={campaign}>
+                  {campaign}
+                </option>
+              ))}
             </select>
           </label>
           <label>

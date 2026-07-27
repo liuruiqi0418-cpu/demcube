@@ -7,6 +7,11 @@ export const countryAvailability: Country[] = [
     hasHighResolutionDEM: true,
   },
   {
+    id: "GB",
+    name: "United Kingdom",
+    hasHighResolutionDEM: true,
+  },
+  {
     id: "NL",
     name: "Netherlands",
     hasHighResolutionDEM: true,

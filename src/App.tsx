@@ -4,18 +4,24 @@ import {
   fetchSparseCube,
   fetchModelSubregions,
   fetchSubregionDatasets,
+  fetchSubregionLineage,
+  fetchSubregionTiles,
+  fetchTileEvents,
   summarizeDatasetLinks,
 } from "./api/subregions";
 import AppHeader from "./components/AppHeader";
 import InformationPanel from "./components/InformationPanel";
 import MapView from "./components/MapView";
+import MapTimeSlider from "./components/MapTimeSlider";
 import NavigationBreadcrumb from "./components/NavigationBreadcrumb";
 import SparseCubeView from "./components/SparseCubeView";
+import { getAreaConfig } from "./data/areaConfig";
 import BadenWuerttembergSubregionsView from "./views/BadenWuerttembergSubregionsView";
 import CountryOverview from "./views/CountryOverview";
 import GermanyStatesView from "./views/GermanyStatesView";
 import type {
   AvailabilityFocus,
+  AreaId,
   DatabaseSubregionFeatureCollection,
   DatasetLoadStatus,
   DatasetSummary,
@@ -23,8 +29,13 @@ import type {
   FederalStateHover,
   SparseCubeResponse,
   SparseCubeVoxel,
+  SubregionMapColorMode,
+  SubregionTileFeatureCollection,
+  TileEventFeatureCollection,
+  SubregionLineageResponse,
   SubregionViewMode,
   SubregionLoadStatus,
+  TimelineEvent,
   ViewState,
 } from "./types/dem";
 
@@ -36,6 +47,56 @@ const emptySubregionCollection: DatabaseSubregionFeatureCollection = {
   type: "FeatureCollection",
   features: [],
 };
+
+const emptyTileCollection: SubregionTileFeatureCollection = {
+  type: "FeatureCollection",
+  features: [],
+};
+
+const emptyTileEventCollection: TileEventFeatureCollection = {
+  type: "FeatureCollection",
+  features: [],
+};
+
+function isSubregionLevel(level: ViewState["level"]) {
+  return level === "bw-subregions" || level === "leeds-subregions";
+}
+
+function getTimelineEventSortKey(label: string) {
+  const dates = [...label.matchAll(/(19|20)\d{6}/g)].map((match) => match[0]);
+
+  if (dates.length > 0) {
+    return dates.join("_");
+  }
+
+  const alsMatch = label.match(/ALS(\d+)/i);
+
+  if (alsMatch) {
+    return `ALS_${alsMatch[1].padStart(3, "0")}`;
+  }
+
+  return label;
+}
+
+function getTimelineEvents(
+  collection: DatabaseSubregionFeatureCollection
+): TimelineEvent[] {
+  return [
+    ...new Set(
+      collection.features.flatMap(
+        (feature) => feature.properties.event_labels?.filter(Boolean) ?? []
+      )
+    ),
+  ]
+    .sort((left, right) =>
+      getTimelineEventSortKey(left).localeCompare(getTimelineEventSortKey(right))
+    )
+    .map((label, index) => ({
+      id: label,
+      label,
+      order: index,
+    }));
+}
 
 export default function App() {
   const [viewState, setViewState] = useState<ViewState>(initialViewState);
@@ -59,16 +120,40 @@ export default function App() {
   const [selectedSparseCubeVoxel, setSelectedSparseCubeVoxel] =
     useState<SparseCubeVoxel | null>(null);
   const [subregionViewMode, setSubregionViewMode] =
-    useState<SubregionViewMode>("map");
+    useState<SubregionViewMode>("tile-events");
   const [modelType, setModelType] = useState<DatabaseModelType>(
     DEFAULT_DATABASE_MODEL_TYPE
   );
+  const [selectedAreaId, setSelectedAreaId] =
+    useState<AreaId>("baden_wuerttemberg");
+  const [resolutionM, setResolutionM] = useState<number | undefined>(undefined);
   const [availabilityFocus, setAvailabilityFocus] =
     useState<AvailabilityFocus>("all");
+  const [subregionColorMode, setSubregionColorMode] =
+    useState<SubregionMapColorMode>("temporal_state");
+  const [selectedTimelineEventIndex, setSelectedTimelineEventIndex] = useState<
+    number | null
+  >(null);
   const [datasetStatus, setDatasetStatus] =
     useState<DatasetLoadStatus>("idle");
   const [datasetError, setDatasetError] = useState<string | null>(null);
   const [datasetSummary, setDatasetSummary] = useState<DatasetSummary[]>([]);
+  const [selectedTileGeoJson, setSelectedTileGeoJson] =
+    useState<SubregionTileFeatureCollection>(emptyTileCollection);
+  const [tileEventGeoJson, setTileEventGeoJson] =
+    useState<TileEventFeatureCollection>(emptyTileEventCollection);
+  const [tileEventStatus, setTileEventStatus] =
+    useState<SubregionLoadStatus>("idle");
+  const [tileEventError, setTileEventError] = useState<string | null>(null);
+  const [selectedTileStatus, setSelectedTileStatus] =
+    useState<SubregionLoadStatus>("idle");
+  const [selectedTileError, setSelectedTileError] = useState<string | null>(
+    null
+  );
+  const [lineage, setLineage] = useState<SubregionLineageResponse | null>(null);
+  const [lineageStatus, setLineageStatus] =
+    useState<SubregionLoadStatus>("idle");
+  const [lineageError, setLineageError] = useState<string | null>(null);
 
   const selectedSubregionFeature = useMemo(
     () =>
@@ -79,18 +164,49 @@ export default function App() {
         : null,
     [modelSubregionsGeoJson, selectedSubRegionId]
   );
+  const selectedAreaConfig = getAreaConfig(selectedAreaId);
+  const timelineEvents = useMemo(
+    () => getTimelineEvents(modelSubregionsGeoJson),
+    [modelSubregionsGeoJson]
+  );
+  const effectiveTimelineEventIndex =
+    selectedTimelineEventIndex !== null &&
+    selectedTimelineEventIndex < timelineEvents.length
+      ? selectedTimelineEventIndex
+      : null;
+  const selectedTimelineEvent =
+    effectiveTimelineEventIndex === null
+      ? timelineEvents.at(-1) ?? null
+      : timelineEvents[effectiveTimelineEventIndex] ??
+        timelineEvents.at(-1) ??
+        null;
 
   const clearDatasetState = useCallback(() => {
     setDatasetStatus("idle");
     setDatasetError(null);
     setDatasetSummary([]);
+    setSelectedTileGeoJson(emptyTileCollection);
+    setSelectedTileStatus("idle");
+    setSelectedTileError(null);
+    setLineage(null);
+    setLineageStatus("idle");
+    setLineageError(null);
   }, []);
 
-  const prepareModelSubregionLoad = useCallback(() => {
+  const prepareModelSubregionLoad = useCallback((nextAreaId: AreaId) => {
+    const areaConfig = getAreaConfig(nextAreaId);
+
+    setSelectedAreaId(nextAreaId);
+    setModelType(areaConfig.defaultModelType);
+    setResolutionM(areaConfig.defaultResolutionM);
     setGraphStatus("loading");
     setGraphError(null);
     setModelSubregionsGeoJson(emptySubregionCollection);
     setAvailabilityFocus("all");
+    setSelectedTimelineEventIndex(null);
+    setTileEventGeoJson(emptyTileEventCollection);
+    setTileEventStatus("idle");
+    setTileEventError(null);
     setHoveredSubRegionId(null);
     setSelectedSubRegionId(null);
     setSelectedSparseCubeVoxel(null);
@@ -108,12 +224,30 @@ export default function App() {
       setDatasetStatus("loading");
       setDatasetError(null);
       setDatasetSummary([]);
+      setSelectedTileStatus("loading");
+      setSelectedTileError(null);
+      setSelectedTileGeoJson(emptyTileCollection);
+      setLineage(null);
+      setLineageStatus("loading");
+      setLineageError(null);
       return;
     }
 
     setDatasetStatus("idle");
     setDatasetError(null);
     setDatasetSummary([]);
+    setSelectedTileStatus("idle");
+    setSelectedTileError(null);
+    setSelectedTileGeoJson(emptyTileCollection);
+    setLineage(null);
+    setLineageStatus("idle");
+    setLineageError(null);
+  }, []);
+
+  const changeTimelineEventIndex = useCallback((eventIndex: number | null) => {
+    setTileEventStatus("loading");
+    setTileEventError(null);
+    setSelectedTimelineEventIndex(eventIndex);
   }, []);
 
   const selectSparseCubeVoxel = useCallback((voxel: SparseCubeVoxel | null) => {
@@ -127,6 +261,12 @@ export default function App() {
     setDatasetStatus("loading");
     setDatasetError(null);
     setDatasetSummary([]);
+    setSelectedTileStatus("loading");
+    setSelectedTileError(null);
+    setSelectedTileGeoJson(emptyTileCollection);
+    setLineage(null);
+    setLineageStatus("loading");
+    setLineageError(null);
   }, []);
 
   const changeModelType = useCallback(
@@ -135,13 +275,27 @@ export default function App() {
         return;
       }
 
-      if (viewState.level === "bw-subregions") {
-        prepareModelSubregionLoad();
+      if (isSubregionLevel(viewState.level)) {
+        setGraphStatus("loading");
+        setGraphError(null);
+        setModelSubregionsGeoJson(emptySubregionCollection);
+        setAvailabilityFocus("all");
+        setSelectedTimelineEventIndex(null);
+        setTileEventGeoJson(emptyTileEventCollection);
+        setTileEventStatus("idle");
+        setTileEventError(null);
+        setHoveredSubRegionId(null);
+        setSelectedSubRegionId(null);
+        setSelectedSparseCubeVoxel(null);
+        setSparseCube(null);
+        setSparseCubeStatus("loading");
+        setSparseCubeError(null);
+        clearDatasetState();
       }
 
       setModelType(nextModelType);
     },
-    [modelType, prepareModelSubregionLoad, viewState.level]
+    [clearDatasetState, modelType, viewState.level]
   );
 
   const openGermanyStates = useCallback(() => {
@@ -158,11 +312,23 @@ export default function App() {
 
   const openBadenWuerttemberg = useCallback(() => {
     setHoveredState(null);
-    prepareModelSubregionLoad();
+    prepareModelSubregionLoad("baden_wuerttemberg");
     setViewState({
       level: "bw-subregions",
       selectedCountryId: "DE",
       selectedStateId: "DE-BW",
+      selectedAreaId: "baden_wuerttemberg",
+    });
+  }, [prepareModelSubregionLoad]);
+
+  const openLeeds = useCallback(() => {
+    setHoveredState(null);
+    prepareModelSubregionLoad("leeds");
+    setViewState({
+      level: "leeds-subregions",
+      selectedCountryId: "GB",
+      selectedStateId: "GB-ENG-LEEDS",
+      selectedAreaId: "leeds",
     });
   }, [prepareModelSubregionLoad]);
 
@@ -173,11 +339,15 @@ export default function App() {
     clearDatasetState();
     setModelSubregionsGeoJson(emptySubregionCollection);
     setAvailabilityFocus("all");
+    setSelectedTimelineEventIndex(null);
+    setTileEventGeoJson(emptyTileEventCollection);
+    setTileEventStatus("idle");
+    setTileEventError(null);
     setGraphStatus("idle");
     setSparseCube(null);
     setSparseCubeStatus("idle");
     setSparseCubeError(null);
-    setSubregionViewMode("map");
+    setSubregionViewMode("tile-events");
     setViewState(initialViewState);
   }, [clearDatasetState]);
 
@@ -189,11 +359,15 @@ export default function App() {
     clearDatasetState();
     setModelSubregionsGeoJson(emptySubregionCollection);
     setAvailabilityFocus("all");
+    setSelectedTimelineEventIndex(null);
+    setTileEventGeoJson(emptyTileEventCollection);
+    setTileEventStatus("idle");
+    setTileEventError(null);
     setGraphStatus("idle");
     setSparseCube(null);
     setSparseCubeStatus("idle");
     setSparseCubeError(null);
-    setSubregionViewMode("map");
+    setSubregionViewMode("tile-events");
     setViewState({
       level: "germany-states",
       selectedCountryId: "DE",
@@ -201,13 +375,18 @@ export default function App() {
   }, [clearDatasetState]);
 
   useEffect(() => {
-    if (viewState.level !== "bw-subregions") {
+    if (!isSubregionLevel(viewState.level)) {
       return;
     }
 
     const controller = new AbortController();
 
-    fetchModelSubregions(modelType, controller.signal)
+    fetchModelSubregions(
+      selectedAreaId,
+      modelType,
+      resolutionM,
+      controller.signal
+    )
       .then((featureCollection) => {
         setModelSubregionsGeoJson(featureCollection);
         setGraphStatus(
@@ -230,16 +409,66 @@ export default function App() {
     return () => {
       controller.abort();
     };
-  }, [modelType, viewState.level]);
+  }, [modelType, resolutionM, selectedAreaId, viewState.level]);
 
   useEffect(() => {
-    if (viewState.level !== "bw-subregions") {
+    if (
+      !isSubregionLevel(viewState.level) ||
+      subregionViewMode !== "tile-events" ||
+      !selectedTimelineEvent
+    ) {
       return;
     }
 
     const controller = new AbortController();
 
-    fetchSparseCube(modelType, controller.signal)
+    fetchTileEvents(
+      selectedAreaId,
+      modelType,
+      selectedTimelineEvent.label,
+      resolutionM,
+      controller.signal
+    )
+      .then((featureCollection) => {
+        setTileEventGeoJson(featureCollection);
+        setTileEventStatus(
+          featureCollection.features.length > 0 ? "success" : "empty"
+        );
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) {
+          return;
+        }
+
+        setTileEventGeoJson(emptyTileEventCollection);
+        setTileEventStatus("error");
+        setTileEventError(
+          error instanceof Error
+            ? error.message
+            : "Failed to load raw tile event footprints."
+        );
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [
+    modelType,
+    resolutionM,
+    selectedAreaId,
+    selectedTimelineEvent,
+    subregionViewMode,
+    viewState.level,
+  ]);
+
+  useEffect(() => {
+    if (!isSubregionLevel(viewState.level)) {
+      return;
+    }
+
+    const controller = new AbortController();
+
+    fetchSparseCube(selectedAreaId, modelType, resolutionM, controller.signal)
       .then((response) => {
         setSparseCube(response);
         setSparseCubeStatus(response.voxels.length > 0 ? "success" : "empty");
@@ -260,16 +489,16 @@ export default function App() {
     return () => {
       controller.abort();
     };
-  }, [modelType, viewState.level]);
+  }, [modelType, resolutionM, selectedAreaId, viewState.level]);
 
   useEffect(() => {
-    if (viewState.level !== "bw-subregions" || !selectedSubRegionId) {
+    if (!isSubregionLevel(viewState.level) || !selectedSubRegionId) {
       return;
     }
 
     const controller = new AbortController();
 
-    fetchSubregionDatasets(selectedSubRegionId, controller.signal)
+    fetchSubregionDatasets(selectedAreaId, selectedSubRegionId, controller.signal)
       .then((response) => {
         const summary = summarizeDatasetLinks(response);
         setDatasetSummary(summary);
@@ -291,7 +520,69 @@ export default function App() {
     return () => {
       controller.abort();
     };
-  }, [selectedSubRegionId, viewState.level]);
+  }, [selectedAreaId, selectedSubRegionId, viewState.level]);
+
+  useEffect(() => {
+    if (!isSubregionLevel(viewState.level) || !selectedSubRegionId) {
+      return;
+    }
+
+    const controller = new AbortController();
+
+    fetchSubregionTiles(selectedAreaId, selectedSubRegionId, controller.signal)
+      .then((featureCollection) => {
+        setSelectedTileGeoJson(featureCollection);
+        setSelectedTileStatus(
+          featureCollection.features.length > 0 ? "success" : "empty"
+        );
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) {
+          return;
+        }
+
+        setSelectedTileStatus("error");
+        setSelectedTileError(
+          error instanceof Error
+            ? error.message
+            : "Failed to load selected sub-region tiles."
+        );
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [selectedAreaId, selectedSubRegionId, viewState.level]);
+
+  useEffect(() => {
+    if (!isSubregionLevel(viewState.level) || !selectedSubRegionId) {
+      return;
+    }
+
+    const controller = new AbortController();
+
+    fetchSubregionLineage(selectedAreaId, selectedSubRegionId, controller.signal)
+      .then((response) => {
+        setLineage(response);
+        setLineageStatus(response.nodes.length > 0 ? "success" : "empty");
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) {
+          return;
+        }
+
+        setLineageStatus("error");
+        setLineageError(
+          error instanceof Error
+            ? error.message
+            : "Failed to load selected sub-region lineage."
+        );
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [selectedAreaId, selectedSubRegionId, viewState.level]);
 
   return (
     <div className="app-shell">
@@ -303,14 +594,19 @@ export default function App() {
             <MapView
               level={viewState.level}
               onSelectGermany={openGermanyStates}
+              onSelectLeeds={openLeeds}
               onSelectBadenWuerttemberg={openBadenWuerttemberg}
               onStateHover={setHoveredState}
               onSubRegionHover={setHoveredSubRegionId}
               selectedSubRegionId={selectedSubRegionId}
               onSelectSubRegion={selectSubRegion}
               subregionsGeoJson={modelSubregionsGeoJson}
+              selectedTilesGeoJson={selectedTileGeoJson}
               availabilityFocus={availabilityFocus}
               hoveredSubRegionId={hoveredSubRegionId}
+              subregionColorMode={subregionColorMode}
+              tileEventGeoJson={tileEventGeoJson}
+              subregionViewMode={subregionViewMode}
             />
             {viewState.level === "country" && <CountryOverview />}
             {viewState.level === "germany-states" && (
@@ -321,7 +617,12 @@ export default function App() {
                 onBack={returnToGermanyStates}
               />
             )}
-            {viewState.level === "bw-subregions" &&
+            {viewState.level === "leeds-subregions" && (
+              <BadenWuerttembergSubregionsView
+                onBack={returnToCountries}
+              />
+            )}
+            {isSubregionLevel(viewState.level) &&
             subregionViewMode === "sparse-cube" ? (
               <SparseCubeView
                 data={sparseCube}
@@ -335,6 +636,17 @@ export default function App() {
                 onSelectVoxel={selectSparseCubeVoxel}
               />
             ) : null}
+            {isSubregionLevel(viewState.level) &&
+            subregionViewMode === "tile-events" ? (
+              <MapTimeSlider
+                events={timelineEvents}
+                selectedEventIndex={effectiveTimelineEventIndex}
+                onSelectedEventIndexChange={changeTimelineEventIndex}
+                tileCount={tileEventGeoJson.features.length}
+                status={tileEventStatus}
+                error={tileEventError}
+              />
+            ) : null}
           </div>
         </section>
         <InformationPanel
@@ -346,24 +658,30 @@ export default function App() {
           subregions={modelSubregionsGeoJson.features}
           subregionStatus={graphStatus}
           subregionError={graphError}
-          graphSubregions={modelSubregionsGeoJson.features}
-          graphStatus={graphStatus}
-          graphError={graphError}
           modelType={modelType}
           subregionViewMode={subregionViewMode}
           onSubregionViewModeChange={setSubregionViewMode}
           availabilityFocus={availabilityFocus}
           onModelTypeChange={changeModelType}
           onAvailabilityFocusChange={setAvailabilityFocus}
-          onHoverSubRegion={setHoveredSubRegionId}
+          subregionColorMode={subregionColorMode}
+          onSubregionColorModeChange={setSubregionColorMode}
           selectedSubregionFeature={selectedSubregionFeature}
           datasetStatus={datasetStatus}
           datasetError={datasetError}
           datasetSummary={datasetSummary}
+          selectedTileStatus={selectedTileStatus}
+          selectedTileError={selectedTileError}
+          selectedTileCount={selectedTileGeoJson.features.length}
+          lineage={lineage}
+          lineageStatus={lineageStatus}
+          lineageError={lineageError}
           sparseCube={sparseCube}
           sparseCubeStatus={sparseCubeStatus}
           sparseCubeError={sparseCubeError}
           selectedSparseCubeVoxel={selectedSparseCubeVoxel}
+          selectedAreaConfig={selectedAreaConfig}
+          resolutionM={resolutionM}
         />
       </main>
     </div>
