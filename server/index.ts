@@ -1,5 +1,9 @@
 import express, { type Request, type Response } from "express";
 import { pool } from "./db.js";
+import { registerOdcRoutes } from "./odc.js";
+import { registerDataEventRoutes } from "./dataEvents.js";
+import { registerGeographicRoutes } from "./geographicAnalysis.js";
+import { registerMaintenanceRoutes } from "./maintenance.js";
 
 interface SubregionRow {
   coverage_version: string;
@@ -124,6 +128,9 @@ interface SparseCubeVoxelRow {
 }
 
 const app = express();
+registerOdcRoutes(app);
+registerDataEventRoutes(app);
+registerMaintenanceRoutes(app);
 const port = Number(process.env.PORT ?? 3001);
 const safeIdentifierPattern = /^[A-Za-z0-9_,.-]+$/;
 const supportedAreaIds = new Set(["baden_wuerttemberg", "leeds"]);
@@ -374,6 +381,85 @@ app.get("/api/health/database", async (_request, response) => {
     });
   } catch {
     sendServerError(response, "Database health check failed.");
+  }
+});
+
+app.get("/api/import-events", async (request: Request, response: Response) => {
+  const areaId = getQueryString(request.query.areaId);
+  if (areaId !== "leeds") {
+    response.status(400).json({ ok: false, error: "Simulated import events are available for Leeds." });
+    return;
+  }
+  try {
+    const result = await pool.query<{
+      imported_at: Date;
+      dataset_count: number;
+    }>(`
+      SELECT e.import_event_id, e.batch_key, e.imported_at,
+             e.acquisition_start, e.acquisition_end, e.time_basis, e.is_simulated,
+             e.source_coverage_event_id,
+             count(d.odc_dataset_id)::integer AS dataset_count
+      FROM eurodem.import_event e
+      LEFT JOIN eurodem.import_event_dataset d USING (import_event_id)
+      WHERE e.area_id = $1 AND e.model_type = $2
+      GROUP BY e.import_event_id
+      ORDER BY e.imported_at, e.batch_key
+    `, [areaId, "DSM"]);
+    response.json({
+      events: result.rows,
+      summary: {
+        import_events: result.rows.length,
+        distinct_simulated_times: new Set(result.rows.map((row) => row.imported_at.toISOString())).size,
+        dataset_links: result.rows.reduce((total, row) => total + row.dataset_count, 0),
+      },
+    });
+  } catch {
+    sendServerError(response, "Simulated import event query failed.");
+  }
+});
+
+app.get("/api/import-events/:importEventId/tiles", async (request: Request, response: Response) => {
+  const importEventId = getRouteParam(request.params.importEventId);
+  if (!importEventId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(importEventId)) {
+    response.status(400).json({ ok: false, error: "A valid import event UUID is required." });
+    return;
+  }
+  try {
+    const event = await pool.query(
+      "SELECT import_event_id FROM eurodem.import_event WHERE import_event_id=$1::uuid AND area_id=$2 AND model_type=$3",
+      [importEventId, "leeds", "DSM"]
+    );
+    if (event.rows.length === 0) {
+      response.status(404).json({ ok: false, error: "Import event was not found." });
+      return;
+    }
+    const result = await pool.query<TileEventRow>(`
+      SELECT concat_ws('|', e.import_event_id, l.tile_id, l.odc_dataset_id) AS tile_id,
+             l.tile_id AS source_tile_id, l.model_type, e.batch_key AS campaign,
+             0::integer AS campaign_index, NULL::text AS sub_region_id,
+             NULL::text AS temporal_stack_id, l.resolution_m,
+             1::integer AS dataset_count,
+             ST_AsGeoJSON(ST_Transform(l.geom, 4326), 6) AS geometry
+      FROM eurodem.import_event e
+      JOIN eurodem.import_event_dataset d USING (import_event_id)
+      JOIN eurodem.coverage_dataset_link l
+        ON l.odc_dataset_id = d.odc_dataset_id
+       AND l.coverage_version = e.coverage_version
+       AND l.area_id = e.area_id AND l.model_type = e.model_type
+       AND l.event_id = e.source_coverage_event_id
+      WHERE e.import_event_id = $1::uuid AND e.area_id = $2
+      ORDER BY l.tile_id, l.odc_dataset_id
+    `, [importEventId, "leeds"]);
+    response.json({
+      type: "FeatureCollection",
+      features: result.rows.map(({ geometry, ...properties }) => ({
+        type: "Feature", id: properties.tile_id,
+        properties: { ...properties, import_event_id: importEventId },
+        geometry: JSON.parse(geometry) as unknown,
+      })),
+    });
+  } catch {
+    sendServerError(response, "Import event footprint query failed.");
   }
 });
 
@@ -1280,6 +1366,14 @@ app.get("/api/sparse-cube", async (request: Request, response: Response) => {
   }
 });
 
-app.listen(port, () => {
-  console.log(`DEM API listening on port ${port}`);
+async function startApi() {
+  await registerGeographicRoutes(app);
+  const host=process.env.HOST??"127.0.0.1";
+  app.listen(port,host,() => console.log(`DEM API listening on ${host}:${port}`));
+}
+
+void startApi().catch(() => {
+  console.error("Cannot initialize the local API. Check the geographic-analysis preset and output directory.");
+  void pool.end();
+  process.exitCode=1;
 });

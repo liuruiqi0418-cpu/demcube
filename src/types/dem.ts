@@ -66,6 +66,29 @@ export interface TimelineEvent {
   id: string;
   label: string;
   order: number;
+  importedAt?: string;
+  batchKey?: string;
+}
+
+export interface ImportEvent {
+  import_event_id: string;
+  batch_key: string;
+  imported_at: string;
+  acquisition_start: string;
+  acquisition_end: string;
+  is_simulated: boolean;
+  time_basis: string;
+  source_coverage_event_id: string;
+  dataset_count: number;
+}
+
+export interface ImportEventsResponse {
+  events: ImportEvent[];
+  summary: {
+    import_events: number;
+    distinct_simulated_times: number;
+    dataset_links: number;
+  };
 }
 
 export interface AreaConfig {

@@ -32,25 +32,25 @@ interface CubeTransform {
 }
 
 const campaignColors: Record<string, string> = {
-  ALS1: "#2f80ed",
-  ALS2: "#27ae60",
-  ALS3: "#d9822b",
+  ALS1: "#4aa3ff",
+  ALS2: "#3fc77f",
+  ALS3: "#ffb347",
 };
 
 const temporalStackColors: Record<string, string> = {
-  ALS1_ALS2: "#5a9fd8",
-  ALS1_ALS2_ALS3: "#2f9e78",
+  ALS1_ALS2: "#64a9ff",
+  ALS1_ALS2_ALS3: "#3fc77f",
 };
 
 const subregionPalette = [
-  "#237457",
-  "#5a9fd8",
-  "#d9822b",
-  "#7d65b8",
-  "#b85b75",
-  "#5b7f3a",
-  "#b38b2e",
-  "#3f7d92",
+  "#45b8ac",
+  "#64a9ff",
+  "#ffb347",
+  "#b99cff",
+  "#ff8fb1",
+  "#9dd866",
+  "#ffd166",
+  "#5ed6e3",
 ];
 
 function getVoxelKey(voxel: SparseCubeVoxel) {
@@ -67,14 +67,14 @@ function getCampaignLabel(layerFilter: SparseCubeLayerFilter) {
 
 function getCampaignColor(campaign: string) {
   const palette = [
-    "#2f80ed",
-    "#27ae60",
-    "#d9822b",
-    "#7d65b8",
-    "#b85b75",
-    "#3f7d92",
-    "#b38b2e",
-    "#5b7f3a",
+    "#4aa3ff",
+    "#3fc77f",
+    "#ffb347",
+    "#b99cff",
+    "#ff8fb1",
+    "#5ed6e3",
+    "#ffd166",
+    "#9dd866",
   ];
   let hash = 0;
 
@@ -95,17 +95,17 @@ function getVoxelTransform(
   const rangeY = Math.max(1, (bounds?.maxTileY ?? 1) - (bounds?.minTileY ?? 0) + 1);
   const centerX = ((bounds?.minTileX ?? 0) + (bounds?.maxTileX ?? 0)) / 2;
   const centerY = ((bounds?.minTileY ?? 0) + (bounds?.maxTileY ?? 0)) / 2;
-  const horizontalScale = Math.min(54 / rangeX, 38 / rangeY);
-  const tileSize = Math.max(0.04, horizontalScale * 0.76);
-  const layerSpacing = exploded ? 1.32 : 0.42;
+  const horizontalScale = Math.min(44 / rangeX, 34 / rangeY);
+  const cubeSize = Math.max(0.18, horizontalScale);
+  const layerSpacing = exploded ? cubeSize * 1.9 : cubeSize;
 
   return {
     x: (voxel.tile_x - centerX) * horizontalScale,
-    y: voxel.campaign_index * layerSpacing,
+    y: voxel.campaign_index * layerSpacing + cubeSize / 2,
     z: -(voxel.tile_y - centerY) * horizontalScale,
-    scaleX: tileSize,
-    scaleY: 0.32,
-    scaleZ: tileSize,
+    scaleX: cubeSize,
+    scaleY: cubeSize,
+    scaleZ: cubeSize,
   };
 }
 
@@ -138,6 +138,45 @@ function getVoxelColor(
   return subregionColors.get(voxel.sub_region_id) ?? "#7b8a83";
 }
 
+function makeTextSprite(
+  text: string,
+  options: {
+    color: string;
+    background: string;
+    fontSize: number;
+  }
+) {
+  const canvas = document.createElement("canvas");
+  const context = canvas.getContext("2d");
+  const padding = 18;
+
+  canvas.width = 512;
+  canvas.height = 128;
+
+  if (context) {
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = options.background;
+    context.roundRect(8, 20, canvas.width - 16, 72, 18);
+    context.fill();
+    context.font = `800 ${options.fontSize}px Inter, Arial, sans-serif`;
+    context.textAlign = "left";
+    context.textBaseline = "middle";
+    context.fillStyle = options.color;
+    context.fillText(text, padding + 8, 56);
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+
+  return new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: texture,
+      transparent: true,
+      depthTest: false,
+    })
+  );
+}
+
 export default function SparseCubeView({
   data,
   status,
@@ -155,6 +194,8 @@ export default function SparseCubeView({
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const meshRef = useRef<THREE.InstancedMesh | null>(null);
+  const edgeMeshRef = useRef<THREE.InstancedMesh | null>(null);
+  const guideGroupRef = useRef<THREE.Group | null>(null);
   const hoverOutlineRef = useRef<THREE.Mesh | null>(null);
   const selectedOutlineRef = useRef<THREE.Mesh | null>(null);
   const raycasterRef = useRef(new THREE.Raycaster());
@@ -162,10 +203,10 @@ export default function SparseCubeView({
   const instanceVoxelsRef = useRef<SparseCubeVoxel[]>([]);
   const [layerFilter, setLayerFilter] =
     useState<SparseCubeLayerFilter>("all");
-  const [exploded, setExploded] = useState(true);
-  const [opacity, setOpacity] = useState(0.78);
+  const [exploded, setExploded] = useState(false);
+  const [opacity, setOpacity] = useState(0.92);
   const [colorMode, setColorMode] =
-    useState<SparseCubeColorMode>("sub_region_id");
+    useState<SparseCubeColorMode>("campaign");
   const subregionColors = useMemo(() => getSubregionColors(data), [data]);
   const visibleVoxels = useMemo(
     () =>
@@ -189,32 +230,41 @@ export default function SparseCubeView({
     }
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#f4f7f3");
+    scene.background = new THREE.Color("#fbfdfc");
+    scene.fog = new THREE.Fog("#fbfdfc", 86, 150);
 
-    const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 1000);
-    camera.position.set(34, 34, 42);
+    const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 1000);
+    camera.position.set(32, 22, 34);
     camera.lookAt(0, 0, 0);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(host.clientWidth, host.clientHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.setClearColor("#fbfdfc", 1);
     host.appendChild(renderer.domElement);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
-    controls.target.set(0, 0.8, 0);
-    controls.maxPolarAngle = Math.PI * 0.48;
+    controls.target.set(0, 2.4, 0);
+    controls.minDistance = 12;
+    controls.maxDistance = 96;
+    controls.maxPolarAngle = Math.PI * 0.5;
 
-    scene.add(new THREE.AmbientLight("#ffffff", 1.6));
+    scene.add(new THREE.HemisphereLight("#ffffff", "#e4f1eb", 2.8));
+    scene.add(new THREE.AmbientLight("#ffffff", 1.25));
 
-    const directionalLight = new THREE.DirectionalLight("#ffffff", 2);
-    directionalLight.position.set(24, 38, 18);
+    const directionalLight = new THREE.DirectionalLight("#ffffff", 3.2);
+    directionalLight.position.set(26, 48, 24);
     scene.add(directionalLight);
 
-    const grid = new THREE.GridHelper(64, 16, "#8da097", "#d3ded8");
-    grid.position.y = -0.24;
+    const grid = new THREE.GridHelper(64, 32, "#bed4cb", "#e3eee9");
+    grid.position.y = -0.42;
     scene.add(grid);
+
+    const guideGroup = new THREE.Group();
+    scene.add(guideGroup);
 
     const hoverOutline = new THREE.Mesh(
       new THREE.BoxGeometry(1, 1, 1),
@@ -242,6 +292,7 @@ export default function SparseCubeView({
     cameraRef.current = camera;
     rendererRef.current = renderer;
     controlsRef.current = controls;
+    guideGroupRef.current = guideGroup;
     hoverOutlineRef.current = hoverOutline;
     selectedOutlineRef.current = selectedOutline;
 
@@ -273,10 +324,97 @@ export default function SparseCubeView({
       cameraRef.current = null;
       controlsRef.current = null;
       meshRef.current = null;
+      edgeMeshRef.current = null;
+      guideGroupRef.current = null;
       hoverOutlineRef.current = null;
       selectedOutlineRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    const scene = sceneRef.current;
+    const guideGroup = guideGroupRef.current;
+
+    if (!scene || !guideGroup || !data?.bounds || data.campaigns.length === 0) {
+      return;
+    }
+
+    guideGroup.clear();
+
+    const bounds = data.bounds;
+    const rangeX = Math.max(1, bounds.maxTileX - bounds.minTileX + 1);
+    const rangeY = Math.max(1, bounds.maxTileY - bounds.minTileY + 1);
+    const horizontalScale = Math.min(44 / rangeX, 34 / rangeY);
+    const cubeSize = Math.max(0.18, horizontalScale);
+    const cubeWidth = rangeX * horizontalScale;
+    const cubeDepth = rangeY * horizontalScale;
+    const layerSpacing = exploded ? cubeSize * 1.9 : cubeSize;
+    const maxLayerY =
+      data.campaigns.length <= 0
+        ? cubeSize
+        : (data.campaigns.length - 1) * layerSpacing + cubeSize;
+
+    const cubeFrame = new THREE.LineSegments(
+      new THREE.EdgesGeometry(
+        new THREE.BoxGeometry(cubeWidth, maxLayerY, cubeDepth)
+      ),
+      new THREE.LineBasicMaterial({
+        color: "#4f6f62",
+        transparent: true,
+        opacity: 0.5,
+      })
+    );
+    cubeFrame.position.y = maxLayerY / 2;
+    guideGroup.add(cubeFrame);
+
+    const gridMaterial = new THREE.LineBasicMaterial({
+      color: "#c7d8d0",
+      transparent: true,
+      opacity: 0.68,
+    });
+    const gridGeometry = new THREE.BufferGeometry();
+    const points: THREE.Vector3[] = [];
+    const minX = -cubeWidth / 2;
+    const maxX = cubeWidth / 2;
+    const minZ = -cubeDepth / 2;
+    const maxZ = cubeDepth / 2;
+
+    for (let index = 0; index <= rangeX; index += 1) {
+      const x = minX + index * horizontalScale;
+      points.push(new THREE.Vector3(x, 0, minZ), new THREE.Vector3(x, 0, maxZ));
+    }
+
+    for (let index = 0; index <= rangeY; index += 1) {
+      const z = minZ + index * horizontalScale;
+      points.push(new THREE.Vector3(minX, 0, z), new THREE.Vector3(maxX, 0, z));
+    }
+
+    gridGeometry.setFromPoints(points);
+    guideGroup.add(new THREE.LineSegments(gridGeometry, gridMaterial));
+
+    const axisMaterial = new THREE.LineBasicMaterial({ color: "#237457" });
+    const axis = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(cubeWidth / 2 + 1.2, 0, cubeDepth / 2),
+        new THREE.Vector3(cubeWidth / 2 + 1.2, maxLayerY, cubeDepth / 2),
+      ]),
+      axisMaterial
+    );
+    guideGroup.add(axis);
+
+    const axisLabel = makeTextSprite("Z = event order", {
+      color: "#237457",
+      background: "rgba(255,255,255,0.78)",
+      fontSize: 38,
+    });
+    axisLabel.position.set(cubeWidth / 2 + 2.5, maxLayerY + 0.24, cubeDepth / 2);
+    axisLabel.scale.set(3.4, 0.72, 1);
+    guideGroup.add(axisLabel);
+
+    return () => {
+      guideGroup.clear();
+    };
+  }, [data, exploded]);
 
   useEffect(() => {
     const scene = sceneRef.current;
@@ -298,30 +436,57 @@ export default function SparseCubeView({
       meshRef.current = null;
     }
 
+    if (edgeMeshRef.current) {
+      scene.remove(edgeMeshRef.current);
+      edgeMeshRef.current.geometry.dispose();
+      const material = edgeMeshRef.current.material;
+
+      if (Array.isArray(material)) {
+        material.forEach((entry) => entry.dispose());
+      } else {
+        material.dispose();
+      }
+      edgeMeshRef.current = null;
+    }
+
     if (!data || visibleVoxels.length === 0) {
       instanceVoxelsRef.current = [];
       return;
     }
 
     const geometry = new THREE.BoxGeometry(1, 1, 1);
-    const material = new THREE.MeshStandardMaterial({
+    const material = new THREE.MeshLambertMaterial({
       transparent: true,
       opacity,
-      roughness: 0.72,
-      metalness: 0.02,
       vertexColors: true,
     });
     const mesh = new THREE.InstancedMesh(geometry, material, visibleVoxels.length);
+    const edgeGeometry = new THREE.BoxGeometry(1.012, 1.012, 1.012);
+    const edgeMaterial = new THREE.MeshBasicMaterial({
+      color: "#ffffff",
+      wireframe: true,
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false,
+    });
+    const edgeMesh = new THREE.InstancedMesh(
+      edgeGeometry,
+      edgeMaterial,
+      visibleVoxels.length
+    );
 
     scene.add(mesh);
+    scene.add(edgeMesh);
     meshRef.current = mesh;
+    edgeMeshRef.current = edgeMesh;
     instanceVoxelsRef.current = visibleVoxels;
   }, [data, visibleVoxels, opacity]);
 
   useEffect(() => {
     const mesh = meshRef.current;
+    const edgeMesh = edgeMeshRef.current;
 
-    if (!mesh || !data) {
+    if (!mesh || !edgeMesh || !data) {
       return;
     }
 
@@ -341,11 +506,14 @@ export default function SparseCubeView({
       dummy.scale.set(transform.scaleX, transform.scaleY, transform.scaleZ);
       dummy.updateMatrix();
       mesh.setMatrixAt(index, dummy.matrix);
+      edgeMesh.setMatrixAt(index, dummy.matrix);
       mesh.setColorAt(index, displayColor);
     });
 
     mesh.count = visibleVoxels.length;
+    edgeMesh.count = visibleVoxels.length;
     mesh.instanceMatrix.needsUpdate = true;
+    edgeMesh.instanceMatrix.needsUpdate = true;
 
     if (mesh.instanceColor) {
       mesh.instanceColor.needsUpdate = true;
@@ -476,8 +644,9 @@ export default function SparseCubeView({
           <p className="eyebrow">Sparse Cube View</p>
           <h2>{data?.model_type ?? "Selected model"} tile-campaign cells</h2>
           <p>
-            X/Y use real tile positions. Z separates campaign/event order.
-            Missing tile-campaign cells are left empty.
+            Compact voxel datacube: X/Y are source tile positions and Z is
+            event order. Adjacent cubes touch; empty positions mean missing
+            tile-event cells.
           </p>
         </div>
 
@@ -529,13 +698,13 @@ export default function SparseCubeView({
               checked={exploded}
               onChange={(event) => setExploded(event.target.checked)}
             />
-            <span>Exploded layer spacing</span>
+            <span>Explode Z layers</span>
           </label>
           <label>
             <span>Opacity</span>
             <input
               type="range"
-              min="0.25"
+              min="0.7"
               max="1"
               step="0.05"
               value={opacity}

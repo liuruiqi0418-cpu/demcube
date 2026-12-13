@@ -7,6 +7,7 @@ import {
 import {
   DATABASE_MODEL_OPTIONS,
 } from "../api/subregions";
+import ImportEventsPanel from "./ImportEventsPanel";
 import {
   getMaxStateOrder,
   getStateColor,
@@ -27,9 +28,16 @@ import type {
   SubregionMapColorMode,
   SubregionViewMode,
   SubregionLoadStatus,
+  ImportEvent,
+  ImportEventsResponse,
 } from "../types/dem";
 
 interface InformationPanelProps {
+  importEvents: ImportEventsResponse | null;
+  importEventsStatus: SubregionLoadStatus;
+  importEventsError: string | null;
+  selectedImportEvent: ImportEvent | null;
+  onSelectImportEvent: (eventId: string) => void;
   level: HierarchyLevel;
   hoveredState: FederalStateHover | null;
   hoveredSubRegionId: string | null;
@@ -310,6 +318,11 @@ function SelectedSubregionLineageGraph({
 }
 
 export default function InformationPanel({
+  importEvents,
+  importEventsStatus,
+  importEventsError,
+  selectedImportEvent,
+  onSelectImportEvent,
   level,
   hoveredState,
   hoveredSubRegionId,
@@ -426,6 +439,12 @@ export default function InformationPanel({
             <h2>{selectedAreaConfig.title}</h2>
             <p className="level-label">{selectedAreaConfig.levelLabel}</p>
             <p className="sidebar-description">{selectedAreaConfig.description}</p>
+
+            {selectedAreaConfig.id === "leeds" ? (
+              <ImportEventsPanel data={importEvents} status={importEventsStatus}
+                error={importEventsError} selectedEvent={selectedImportEvent}
+                onSelectEvent={onSelectImportEvent} />
+            ) : null}
 
             <div className="filter-panel" aria-label="Sub-region filters">
               <div className="filter-group">

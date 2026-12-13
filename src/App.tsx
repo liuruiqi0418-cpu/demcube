@@ -7,6 +7,8 @@ import {
   fetchSubregionLineage,
   fetchSubregionTiles,
   fetchTileEvents,
+  fetchImportEvents,
+  fetchImportEventTiles,
   summarizeDatasetLinks,
 } from "./api/subregions";
 import AppHeader from "./components/AppHeader";
@@ -36,12 +38,14 @@ import type {
   SubregionViewMode,
   SubregionLoadStatus,
   TimelineEvent,
+  ImportEventsResponse,
   ViewState,
 } from "./types/dem";
 
-const initialViewState: ViewState = {
-  level: "country",
-};
+const startInLeeds = new URLSearchParams(window.location.search).get("area") === "leeds";
+const initialViewState: ViewState = startInLeeds
+  ? { level: "leeds-subregions", selectedCountryId: "GB", selectedAreaId: "leeds" }
+  : { level: "country" };
 
 const emptySubregionCollection: DatabaseSubregionFeatureCollection = {
   type: "FeatureCollection",
@@ -122,10 +126,10 @@ export default function App() {
   const [subregionViewMode, setSubregionViewMode] =
     useState<SubregionViewMode>("tile-events");
   const [modelType, setModelType] = useState<DatabaseModelType>(
-    DEFAULT_DATABASE_MODEL_TYPE
+    startInLeeds ? "DSM" : DEFAULT_DATABASE_MODEL_TYPE
   );
   const [selectedAreaId, setSelectedAreaId] =
-    useState<AreaId>("baden_wuerttemberg");
+    useState<AreaId>(startInLeeds ? "leeds" : "baden_wuerttemberg");
   const [resolutionM, setResolutionM] = useState<number | undefined>(undefined);
   const [availabilityFocus, setAvailabilityFocus] =
     useState<AvailabilityFocus>("all");
@@ -134,6 +138,9 @@ export default function App() {
   const [selectedTimelineEventIndex, setSelectedTimelineEventIndex] = useState<
     number | null
   >(null);
+  const [importEvents, setImportEvents] = useState<ImportEventsResponse | null>(null);
+  const [importEventsStatus, setImportEventsStatus] = useState<SubregionLoadStatus>("idle");
+  const [importEventsError, setImportEventsError] = useState<string | null>(null);
   const [datasetStatus, setDatasetStatus] =
     useState<DatasetLoadStatus>("idle");
   const [datasetError, setDatasetError] = useState<string | null>(null);
@@ -166,8 +173,16 @@ export default function App() {
   );
   const selectedAreaConfig = getAreaConfig(selectedAreaId);
   const timelineEvents = useMemo(
-    () => getTimelineEvents(modelSubregionsGeoJson),
-    [modelSubregionsGeoJson]
+    (): TimelineEvent[] => selectedAreaId === "leeds"
+      ? (importEvents?.events ?? []).map((event, index) => ({
+          id: event.import_event_id,
+          label: event.batch_key,
+          order: index,
+          importedAt: event.imported_at,
+          batchKey: event.batch_key,
+        }))
+      : getTimelineEvents(modelSubregionsGeoJson),
+    [modelSubregionsGeoJson, importEvents, selectedAreaId]
   );
   const effectiveTimelineEventIndex =
     selectedTimelineEventIndex !== null &&
@@ -180,6 +195,9 @@ export default function App() {
       : timelineEvents[effectiveTimelineEventIndex] ??
         timelineEvents.at(-1) ??
         null;
+  const selectedImportEvent = selectedAreaId === "leeds"
+    ? importEvents?.events.find((event) => event.import_event_id === selectedTimelineEvent?.id) ?? null
+    : null;
 
   const clearDatasetState = useCallback(() => {
     setDatasetStatus("idle");
@@ -204,6 +222,9 @@ export default function App() {
     setModelSubregionsGeoJson(emptySubregionCollection);
     setAvailabilityFocus("all");
     setSelectedTimelineEventIndex(null);
+    setImportEvents(null);
+    setImportEventsStatus(nextAreaId === "leeds" ? "loading" : "idle");
+    setImportEventsError(null);
     setTileEventGeoJson(emptyTileEventCollection);
     setTileEventStatus("idle");
     setTileEventError(null);
@@ -249,6 +270,14 @@ export default function App() {
     setTileEventError(null);
     setSelectedTimelineEventIndex(eventIndex);
   }, []);
+
+  const selectImportEvent = useCallback((eventId: string) => {
+    const index = timelineEvents.findIndex((event) => event.id === eventId);
+    if (index < 0) return;
+    setSubregionViewMode("tile-events");
+    setTileEventGeoJson(emptyTileEventCollection);
+    changeTimelineEventIndex(index);
+  }, [timelineEvents, changeTimelineEventIndex]);
 
   const selectSparseCubeVoxel = useCallback((voxel: SparseCubeVoxel | null) => {
     setSelectedSparseCubeVoxel(voxel);
@@ -348,7 +377,7 @@ export default function App() {
     setSparseCubeStatus("idle");
     setSparseCubeError(null);
     setSubregionViewMode("tile-events");
-    setViewState(initialViewState);
+    setViewState({ level: "country" });
   }, [clearDatasetState]);
 
   const returnToGermanyStates = useCallback(() => {
@@ -412,6 +441,22 @@ export default function App() {
   }, [modelType, resolutionM, selectedAreaId, viewState.level]);
 
   useEffect(() => {
+    if (viewState.level !== "leeds-subregions") return;
+    const controller = new AbortController();
+    fetchImportEvents(controller.signal)
+      .then((response) => {
+        setImportEvents(response);
+        setImportEventsStatus(response.events.length > 0 ? "success" : "empty");
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setImportEventsStatus("error");
+        setImportEventsError(error instanceof Error ? error.message : "Failed to load import events.");
+      });
+    return () => controller.abort();
+  }, [viewState.level]);
+
+  useEffect(() => {
     if (
       !isSubregionLevel(viewState.level) ||
       subregionViewMode !== "tile-events" ||
@@ -422,14 +467,16 @@ export default function App() {
 
     const controller = new AbortController();
 
-    fetchTileEvents(
+    const request = selectedAreaId === "leeds"
+      ? fetchImportEventTiles(selectedTimelineEvent.id, controller.signal)
+      : fetchTileEvents(
       selectedAreaId,
       modelType,
       selectedTimelineEvent.label,
       resolutionM,
       controller.signal
-    )
-      .then((featureCollection) => {
+    );
+    request.then((featureCollection) => {
         setTileEventGeoJson(featureCollection);
         setTileEventStatus(
           featureCollection.features.length > 0 ? "success" : "empty"
@@ -650,6 +697,11 @@ export default function App() {
           </div>
         </section>
         <InformationPanel
+          importEvents={importEvents}
+          importEventsStatus={importEventsStatus}
+          importEventsError={importEventsError}
+          selectedImportEvent={selectedImportEvent}
+          onSelectImportEvent={selectImportEvent}
           level={viewState.level}
           hoveredState={hoveredState}
           hoveredSubRegionId={hoveredSubRegionId}

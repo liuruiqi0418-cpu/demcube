@@ -1230,6 +1230,44 @@ button {
   font-weight: 600;
 }
 
+.import-events-panel {
+  padding: 14px;
+  margin: 14px 0;
+  border: 1px solid #b9d5c8;
+  border-radius: 8px;
+  background: #f2f8f4;
+}
+
+.import-event-totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.import-event-totals div {
+  display: grid;
+  gap: 2px;
+}
+
+.import-event-totals strong { color: #174c37; font-size: 22px; }
+.import-event-totals span,
+.import-events-panel > small { color: #52685c; font-size: 11px; }
+.import-event-picker { display: grid; gap: 6px; font-size: 12px; font-weight: 700; }
+.import-event-picker select {
+  min-width: 0;
+  width: 100%;
+  padding: 9px 6px;
+  border: 1px solid #b9d5c8;
+  border-radius: 6px;
+  color: #203c2f;
+  background: white;
+}
+.import-event-detail { display: grid; gap: 10px; margin: 14px 0; }
+.import-event-detail dt { color: #52685c; font-size: 11px; }
+.import-event-detail dd { margin: 3px 0 0; font-size: 12px; overflow-wrap: anywhere; }
+.import-event-detail code { font-size: 11px; }
+
 @media (max-width: 860px) {
   .app-header {
     align-items: flex-start;

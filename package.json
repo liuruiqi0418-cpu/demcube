@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "start:local": "node scripts/start-local.mjs",
     "dev": "vite",
     "dev:api": "npm run server:build -- --watch",
     "server:build": "tsc -p tsconfig.server.json",

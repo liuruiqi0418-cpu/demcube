@@ -9,6 +9,7 @@ import type {
   SubregionTileFeatureCollection,
   TileEventFeatureCollection,
   SubregionLineageResponse,
+  ImportEventsResponse,
 } from "../types/dem";
 import {
   getStateDisplayLabel,
@@ -28,6 +29,21 @@ function assertOk(response: Response) {
   if (!response.ok) {
     throw new Error(`API request failed with status ${response.status}`);
   }
+}
+
+export async function fetchImportEvents(signal?: AbortSignal) {
+  const response = await fetch("/api/import-events?areaId=leeds", { signal });
+  assertOk(response);
+  return (await response.json()) as ImportEventsResponse;
+}
+
+export async function fetchImportEventTiles(importEventId: string, signal?: AbortSignal) {
+  const response = await fetch(
+    `/api/import-events/${encodeURIComponent(importEventId)}/tiles`,
+    { signal }
+  );
+  assertOk(response);
+  return (await response.json()) as TileEventFeatureCollection;
 }
 
 function enrichSubregionCollection(

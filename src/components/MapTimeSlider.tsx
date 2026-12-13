@@ -43,17 +43,20 @@ export default function MapTimeSlider({
 
   const effectiveIndex = selectedEventIndex ?? events.length - 1;
   const activeEvent = events[effectiveIndex] ?? events.at(-1);
+  const labelFor = (event: TimelineEvent) => event.importedAt
+    ? `${event.importedAt.slice(0, 10)} · ${event.batchKey?.replace("leeds-initial-", "") ?? event.id}`
+    : formatTimelineLabel(event.label);
 
   return (
-    <section className="map-time-slider" aria-label="Event time slider">
+    <section className="map-time-slider" aria-label={activeEvent?.importedAt ? "Simulated import event slider" : "Event time slider"}>
       <div className="map-time-slider-heading">
-        <span>Raw tile event</span>
+        <span>{activeEvent?.importedAt ? "Simulated import event (UTC)" : "Raw tile event"}</span>
         <strong title={activeEvent?.label}>
-          {activeEvent ? formatTimelineLabel(activeEvent.label) : "Latest"}
+          {activeEvent ? labelFor(activeEvent) : "Latest"}
         </strong>
       </div>
       <input
-        aria-label="Coverage event"
+        aria-label={activeEvent?.importedAt ? "Import event" : "Coverage event"}
         type="range"
         min={0}
         max={events.length - 1}
@@ -64,12 +67,12 @@ export default function MapTimeSlider({
         }
       />
       <div className="map-time-slider-footer">
-        <small title={events[0]?.label}>{formatTimelineLabel(events[0].label)}</small>
+        <small title={events[0]?.label}>{events[0].importedAt?.slice(0, 10) ?? formatTimelineLabel(events[0].label)}</small>
         <button type="button" onClick={() => onSelectedEventIndexChange(null)}>
           Latest
         </button>
         <small title={events.at(-1)?.label}>
-          {formatTimelineLabel(events.at(-1)?.label ?? "")}
+          {events.at(-1)?.importedAt?.slice(0, 10) ?? formatTimelineLabel(events.at(-1)?.label ?? "")}
         </small>
       </div>
       <p className={`map-time-slider-status${status === "error" ? " error" : ""}`}>
